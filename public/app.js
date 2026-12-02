@@ -193,6 +193,15 @@ grid.addEventListener('click',e=>{
  if(save){toggleFavorite(save.dataset.favorite);renderEvents();[...grid.querySelectorAll('[data-favorite]')].find(button=>button.dataset.favorite===save.dataset.favorite)?.focus({preventScroll:true});}
  if(e.target.closest('[data-reset]')){filters.reset();filters.elements.query.focus();}
 });
+function venueMarkup(){
+ return `<details class="event-guide venue-preview"><summary>Explore a sample venue in 3D</summary>
+ <p class="hint">Fictional layout, not a seat map or access guarantee. Use the buttons or arrow keys on the model.</p>
+ <div class="venue-figure" tabindex="0" role="region" aria-label="Illustrative three-dimensional venue model"></div>
+ <p class="venue-view" aria-live="polite"></p>
+ <div class="venue-controls" aria-label="Rotate the model"><button type="button" class="secondary" data-venue-turn="left">Rotate left</button><button type="button" class="secondary" data-venue-turn="right">Rotate right</button><button type="button" class="secondary" data-venue-turn="top" aria-pressed="false">Top view</button></div>
+ <div class="venue-controls" aria-label="Explore areas"><button type="button" class="secondary" data-venue-zone="entry" aria-pressed="true">Entry and route</button><button type="button" class="secondary" data-venue-zone="audience" aria-pressed="false">Audience</button><button type="button" class="secondary" data-venue-zone="stage" aria-pressed="false">Stage</button></div>
+ <p class="venue-note" role="status">Entry, audience, and presentation zones are illustrative. See the access notes above.</p></details>`;
+}
 function renderDetails(selection=null) {
  const event=activeEvent;
  const [schedule,access]=eventGuide[event.id];
@@ -202,7 +211,8 @@ function renderDetails(selection=null) {
   return `<label class="tier"><input name="tier" type="radio" value="${i}" ${i===initial?'checked':''} ${free?'':'disabled'}><span><strong>${tier.name}</strong><small>${tier.detail} · ${free?free+' left in this demo':'Unavailable'}</small></span><strong>${money(tier.price)}</strong></label>`;
  }).join('');
  const booking = initial<0 ? '<p class="error">Sold out in the demo. The alternatives below have sample inventory.</p>' : `<form id="booking" class="booking-form"><fieldset><legend>Choose a ticket tier</legend>${tiers}</fieldset><div class="booking-controls"><label>Quantity <select name="quantity"></select></label><strong aria-live="polite" id="booking-total"></strong></div><button type="submit" class="button primary">Review demo booking</button><p class="hint">Prices are examples. No fees or payments. Maximum 6 tickets per booking.</p><p id="booking-error" class="error" role="status"></p></form>`;
- eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p>${stepFree.has(event.id)?'<p class="access-tag">This fictional event includes a step-free option.</p>':''}</details><div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}${initial<0?alternativeCards(event):''}`;
+ eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p>${stepFree.has(event.id)?'<p class="access-tag">This fictional event includes a step-free option.</p>':''}</details>${venueMarkup()}<div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}${initial<0?alternativeCards(event):''}`;
+ if(typeof window.mountVenuePreview==='function')window.mountVenuePreview($('.venue-preview',eventBody),event,stepFree.has(event.id));
  if(initial<0)return;
  const form=$('#booking'), quantity=form.elements.quantity;
  const redraw=(wanted=1)=>{

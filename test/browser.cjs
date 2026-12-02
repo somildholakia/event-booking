@@ -29,9 +29,34 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(249, 250, 246)');
   assert.equal(requests.every(request=>new URL(request).origin===new URL(url).origin),true);
   assert.equal(requests.some(request=>request.includes('hero.svg')),false);
-  const payload=await Promise.all(['index.html','style.css','app.js','art/mark.svg'].map(file=>fs.stat(path.join(root,file))));
+  const payload=await Promise.all(['index.html','style.css','app.js','venue.js','art/mark.svg'].map(file=>fs.stat(path.join(root,file))));
   assert.ok(payload.reduce((bytes,item)=>bytes+item.size,0)<65536);
   if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,type:'jpeg',quality:84});
+  const venuePage=await context.newPage();
+  await venuePage.goto(new URL('?event=open-frame',url).href,{waitUntil:'networkidle'});
+  const venue=venuePage.locator('.venue-preview');
+  assert.equal(await venue.locator('svg polygon').count(),0);
+  await venuePage.getByText('Explore a sample venue in 3D',{exact:true}).click();
+  await venue.locator('svg polygon').first().waitFor();
+  assert.match(await venue.locator('.venue-note').textContent(),/sample step-free route/);
+  if(process.env.VENUE_SCREENSHOT_PATH)await venuePage.screenshot({path:process.env.VENUE_SCREENSHOT_PATH,type:'jpeg',quality:86});
+  const polygon=venue.locator('svg polygon').first();
+  const start=await polygon.getAttribute('points'),oblique=await venue.locator('svg polygon').count();
+  await venue.getByRole('button',{name:'Rotate right'}).click();
+  assert.notEqual(await polygon.getAttribute('points'),start);
+  await venue.getByRole('region',{name:'Illustrative three-dimensional venue model'}).press('ArrowLeft');
+  assert.equal(await polygon.getAttribute('points'),start);
+  await venue.getByRole('button',{name:'Top view'}).click();
+  assert.equal(await venue.getByRole('button',{name:'Top view'}).getAttribute('aria-pressed'),'true');
+  assert.ok(await venue.locator('svg polygon').count()<oblique);
+  await venue.getByRole('button',{name:'Audience',exact:true}).click();
+  assert.match(await venue.locator('.venue-note').textContent(),/do not reserve/);
+  await venuePage.getByRole('button',{name:'Review demo booking'}).click();
+  await venuePage.getByRole('heading',{name:'Review your booking'}).waitFor();
+  await venuePage.getByRole('button',{name:'Close event'}).click();
+  await venuePage.getByRole('button',{name:'My demo tickets'}).click();
+  await venuePage.getByRole('button',{name:'Discard draft'}).click();
+  await venuePage.close();
   await page.getByRole('button',{name:'Mumbai',exact:true}).click();
   assert.equal(await page.getByLabel('City',{exact:true}).inputValue(),'Mumbai');
   assert.match(page.url(),/city=Mumbai/);assert.equal(await page.locator('.event-card').count(),5);
@@ -147,8 +172,17 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   assert.equal(await phone.locator('.agenda-row').first().evaluate(el=>el.getBoundingClientRect().bottom<innerHeight-45),true);
   await phone.getByRole('button',{name:/Featured: After Hours/}).tap();
   await phone.getByRole('dialog').getByRole('heading',{name:'After Hours: Orbit Room'}).waitFor();
+  await phone.getByText('Explore a sample venue in 3D',{exact:true}).tap();
+  const phoneVenue=phone.locator('.venue-preview');
+  await phoneVenue.locator('svg polygon').first().waitFor();
+  await phoneVenue.getByRole('button',{name:'Stage',exact:true}).tap();
+  assert.match(await phoneVenue.locator('.venue-note').textContent(),/presentation area/);
+  await phoneVenue.getByRole('button',{name:'Rotate left'}).tap();
+  assert.match(await phoneVenue.locator('.venue-view').textContent(),/8 of 8/);
+  if(process.env.VENUE_PHONE_SCREENSHOT_PATH){await phoneVenue.locator('.venue-figure').scrollIntoViewIfNeeded();await phone.screenshot({path:process.env.VENUE_PHONE_SCREENSHOT_PATH,type:'jpeg',quality:85});}
+
   await phone.getByRole('button',{name:'Close event'}).tap();
-  if(process.env.PHONE_SCREENSHOT_PATH)await phone.screenshot({path:process.env.PHONE_SCREENSHOT_PATH,type:'jpeg',quality:84});
+  if(process.env.PHONE_SCREENSHOT_PATH){await phone.evaluate(()=>scrollTo(0,0));await phone.screenshot({path:process.env.PHONE_SCREENSHOT_PATH,type:'jpeg',quality:84});}
   const dock=phone.getByRole('button',{name:'Ticket wallet'});
   assert.equal(await dock.evaluate(el=>el.getBoundingClientRect().height>=44),true);
   await phone.getByRole('link',{name:'Browse events',exact:true}).tap();
@@ -175,10 +209,18 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   await phone.getByRole('button',{name:'Close event'}).tap();
   await dock.tap();await phone.getByRole('button',{name:'Discard draft'}).tap();
   await phone.getByText('Unconfirmed booking discarded.',{exact:true}).waitFor();
+  const fallbackVenue=await browser.newPage();
+  await fallbackVenue.route('**/venue.js',route=>route.abort());
+  await fallbackVenue.goto(new URL('?event=open-frame',url).href,{waitUntil:'networkidle'});
+  await fallbackVenue.getByText('Explore a sample venue in 3D',{exact:true}).click();
+  assert.equal(await fallbackVenue.getByText(/Entry, audience, and presentation zones are illustrative/).isVisible(),true);
+  assert.equal(await fallbackVenue.getByRole('button',{name:'Rotate left'}).isVisible(),false);
+  await fallbackVenue.getByRole('button',{name:'Review demo booking'}).click();
+  await fallbackVenue.getByRole('heading',{name:'Review your booking'}).waitFor();
   const damaged=await browser.newPage();
   await damaged.addInitScript(()=>localStorage.setItem('nightshift:demo-tickets:v1',JSON.stringify([{event:'after-hours',tier:'__proto__',qty:1,ref:'NS-0123456789AB'}, {event:'missing',tier:0,qty:1,ref:'NS-AAAAAAAAAAAA'}])));
   await damaged.goto(url,{waitUntil:'networkidle'});
   assert.equal(await damaged.locator('#ticket-count').textContent(),'0');
-  console.log('PASS Night/Shift: combined filters, empty state, sort, persisted shortlist, share deep link, calendar export, sold-out path, tier limits, checkout edit, zero charge, ticket download, reload persistence, wallet summary, reference copy, undo cancellation, 320/390px touch, access filter, filtered calendar export, resume/discard, cross-tab capacity, available alternatives, calendar end, reduced motion and keyboard focus');
+  console.log('PASS Night/Shift: combined filters, empty state, sort, persisted shortlist, share deep link, calendar export, sold-out path, tier limits, checkout edit, zero charge, ticket download, reload persistence, wallet summary, reference copy, undo cancellation, 320/390px touch, access filter, filtered calendar export, resume/discard, true 3D venue geometry and touch, cross-tab capacity, available alternatives, calendar end, reduced motion and keyboard focus');
  } finally {await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

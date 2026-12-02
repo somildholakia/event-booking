@@ -65,3 +65,9 @@ Application payload is under 44 KB before compression and uses no third-party ru
 | 12. Release | Published to the existing project and checked the public revision against test input. | Verified anonymous entry point, active security policy, exact linked file bytes, and current desktop/mobile Chromium captures. |
 
 The inventory, facilitation, venue details, ticket prices and tickets are illustrative; no payment, user information, or third-party delivery occurs.
+
+### Random-draw 3D planning detail (extends pass 6)
+
+- Open **Explore a sample venue in 3D** in any event's detail panel. The illustrative layout uses actual XYZ points, camera yaw and pitch, orthographic projection, and face-depth ordering to draw a stage, audience zones, and entrance route. Venue/access remains fictional; no seat is assigned or location certified.
+- Entry, Audience, Stage, rotate buttons and top view work with touch or keyboard (Left/Right/Home on the model). Controls describe the selected area in text. Reduced motion needs no separate animation workaround because rendering is discrete, and the model has no external assets, WebGL, or animation loop. The diagram is drawn only on opening the section and a textual description remains when the renderer does not load.
+- Chromium confirms rotation changes projected geometry, keyboard reverses it, top view removes visible height faces, step-free text and stage/audience notes stay truthful to the scenario, the 390px touch controls work under reduced motion, and booking still proceeds from the same panel. Home and venue feature captures are actual browser images. Final payload remains under 64 KiB pre-compression.
