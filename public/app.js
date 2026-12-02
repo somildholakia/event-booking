@@ -17,11 +17,14 @@ const events = [
 ];
 events.sort((a,b)=>a.date.localeCompare(b.date));
 const $ = (selector, root=document) => root.querySelector(selector);
-const money = amount => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(amount);
-const dateText = date => new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+const priceFormatter=new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0});
+const dateFormatter=new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'});
+const monthFormatter=new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'});
+const money=amount=>priceFormatter.format(amount);
+const dateText=date=>dateFormatter.format(new Date(date+'T12:00:00Z'));
 const dayParts=date=>{
  const item=new Date(date+'T12:00:00Z');
- return {day:item.getUTCDate(),month:new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'}).format(item)};
+ return {day:item.getUTCDate(),month:monthFormatter.format(item)};
 };
 const filters = $('#filters'), grid = $('#events-grid'), eventDialog = $('#event-dialog'), eventBody = $('#event-body'), ticketDialog = $('#ticket-dialog');
 const key = 'nightshift:demo-tickets:v1', favoritesKey='nightshift:favorites:v1', draftKey='nightshift:checkout-draft:v1';
@@ -41,6 +44,11 @@ const eventGuide={
  'scene-cut':['7:30 PM first cut; 8:10 PM discussion','Sample venue has flat entry and English captions; the film room is seated.'],
  'material-library':['11:30 AM sample introduction; 12:10 PM finish boards','Sample tables include one lower, wheelchair-height station in this fictional venue.'],
  'backyard-radio':['6:30 PM doors; 7:00 PM first set; 9:00 PM finish','Open-air fictional venue with unpaved courtyard sections.']
+};
+const lengths={
+ 'after-hours':300,'long-table':150,'open-frame':120,'type-floor':120,'night-market':240,
+ 'listening-bar':120,'letterpress-proof':120,'reading-room':90,'breakfast-loop':120,
+ 'needle-sunday':90,'regional-supper':120,'scene-cut':90,'material-library':80,'backyard-radio':150
 };
 const stepFree=new Set(['long-table','open-frame','night-market','reading-room','regional-supper','scene-cut','material-library']);
 const $available=$('#available-only'),$saved=$('#saved-only'),$sort=$('#sort-order'),$stepFree=$('#step-free');
@@ -84,6 +92,15 @@ function readTickets() {
 tickets = readTickets();
 function saveTickets() { try { localStorage.setItem(key, JSON.stringify(tickets)); storageAvailable=true; } catch { storageAvailable=false; } }
 function available(event,tierIndex) { return Math.max(0,event.tiers[tierIndex].capacity-tickets.reduce((sum,t)=>sum+(t.event===event.id&&t.tier===tierIndex?t.qty:0),0)); }
+function relevantAlternatives(event){
+ const rank=item=>(item.city===event.city?3:0)+(item.kind===event.kind?2:0);
+ return events.filter(other=>other.id!==event.id&&!soldOut(other)&&rank(other)>0).sort((a,b)=>rank(b)-rank(a)||Math.abs(Date.parse(a.date)-Date.parse(event.date))-Math.abs(Date.parse(b.date)-Date.parse(event.date))).slice(0,2);
+}
+function alternativeCards(event){
+ const matches=relevantAlternatives(event);
+ if(!matches.length)return '';
+ return `<section class="alternatives" aria-label="Available alternatives"><h3>Other available events</h3>${matches.map(other=>`<button type="button" class="secondary" data-alternative="${other.id}"><span><b>${other.name}</b><small>${other.city} · ${dateText(other.date)}</small></span><span aria-hidden="true">→</span></button>`).join('')}</section>`;
+}
 const lowestPrice = event => Math.min(...event.tiers.filter((_,index)=>available(event,index)>0).map(tier=>tier.price));
 const soldOut = event => event.tiers.every((_,index)=>available(event,index)===0);
 function updateCount() { const count=String(tickets.reduce((sum,ticket)=>sum+ticket.qty,0));$('#ticket-count').textContent=count;$('#dock-ticket-count').textContent=count; }
@@ -138,7 +155,7 @@ document.querySelectorAll('[data-city]').forEach(button=>button.addEventListener
 const agenda=$('#agenda-list');
 agenda.innerHTML=events.slice(0,3).map((event,index)=>{
  const {day,month}=dayParts(event.date);
- return `<li><button type="button" class="agenda-row" data-agenda="${event.id}" ${index===0?'id="featured-open" aria-label="Featured: Orbit Room"':''}><span class="agenda-date"><b>${day}</b><small>${month.toUpperCase()}</small></span><span class="agenda-event"><strong>${event.name}</strong><small>${event.city} · ${event.time}</small></span><span class="agenda-kind" data-kind="${event.kind}">${event.kind}</span><span class="agenda-arrow" aria-hidden="true">→</span></button></li>`;
+ return `<li><button type="button" class="agenda-row" data-agenda="${event.id}" ${index===0?`id="featured-open" aria-label="Featured: ${event.name}, ${day} ${month}, ${event.city}, ${event.time}"`:''}><span class="agenda-date"><b>${day}</b><small>${month.toUpperCase()}</small></span><span class="agenda-event"><strong>${event.name}</strong><small>${event.city} · ${event.time}</small></span><span class="agenda-kind" data-kind="${event.kind}">${event.kind}</span><span class="agenda-arrow" aria-hidden="true">→</span></button></li>`;
 }).join('');
 agenda.addEventListener('click',event=>{const button=event.target.closest('[data-agenda]');if(button)openEvent(events.find(item=>item.id===button.dataset.agenda),button);});
 let activeEvent = null, originEventButton = null, draft = null;
@@ -148,7 +165,7 @@ function openEvent(event, origin) {
  history.replaceState(null,'',eventURL(event.id));
  activeEvent=event;originEventButton=origin;draft=null;
  renderDetails();
- eventDialog.showModal();
+ if(!eventDialog.open)eventDialog.showModal();else $('#event-name').focus();
 }
 function clearEventURL(){const url=new URL(location.href);url.searchParams.delete('event');history.replaceState(null,'',url);}
 function refreshEventsOnClose() {
@@ -162,7 +179,7 @@ function refreshEventsOnClose() {
  if (old && old.dataset.stale==='true') {
   const didLaunchFromGrid=!!old.closest('#events-grid');delete old.dataset.stale;
   renderEvents();
-  const replacement = [...grid.querySelectorAll('[data-event]')].find(button=>button.dataset.event===event?.id);
+  const replacement = [...grid.querySelectorAll('[data-event]')].find(button=>button.dataset.event===(old.dataset.event||event?.id));
   if(didLaunchFromGrid)replacement?.focus({preventScroll:true});
  }
 }
@@ -184,8 +201,8 @@ function renderDetails(selection=null) {
   const free=available(event,i);
   return `<label class="tier"><input name="tier" type="radio" value="${i}" ${i===initial?'checked':''} ${free?'':'disabled'}><span><strong>${tier.name}</strong><small>${tier.detail} · ${free?free+' left in this demo':'Unavailable'}</small></span><strong>${money(tier.price)}</strong></label>`;
  }).join('');
- const booking = initial<0 ? '<p class="error">Sold out in the demo. Close this listing to explore another event.</p>' : `<form id="booking" class="booking-form"><fieldset><legend>Choose a ticket tier</legend>${tiers}</fieldset><div class="booking-controls"><label>Quantity <select name="quantity"></select></label><strong aria-live="polite" id="booking-total"></strong></div><button type="submit" class="button primary">Review demo booking</button><p class="hint">Prices are examples. No fees or payments. Maximum 6 tickets per booking.</p><p id="booking-error" class="error" role="status"></p></form>`;
- eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p>${stepFree.has(event.id)?'<p class="access-tag">This fictional event includes a step-free option.</p>':''}</details><div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}`;
+ const booking = initial<0 ? '<p class="error">Sold out in the demo. The alternatives below have sample inventory.</p>' : `<form id="booking" class="booking-form"><fieldset><legend>Choose a ticket tier</legend>${tiers}</fieldset><div class="booking-controls"><label>Quantity <select name="quantity"></select></label><strong aria-live="polite" id="booking-total"></strong></div><button type="submit" class="button primary">Review demo booking</button><p class="hint">Prices are examples. No fees or payments. Maximum 6 tickets per booking.</p><p id="booking-error" class="error" role="status"></p></form>`;
+ eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p>${stepFree.has(event.id)?'<p class="access-tag">This fictional event includes a step-free option.</p>':''}</details><div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}${initial<0?alternativeCards(event):''}`;
  if(initial<0)return;
  const form=$('#booking'), quantity=form.elements.quantity;
  const redraw=(wanted=1)=>{
@@ -248,10 +265,11 @@ function fileDownload(data,type,name){
 function calendarEntry(event){
  const [,hour,min,period]=event.time.match(/(\d+):(\d+) (AM|PM)/);
  const start=new Date(event.date+'T00:00:00Z');start.setUTCMinutes((Number(hour)%12+(period==='PM'?12:0))*60+Number(min)-330);
+ const finish=new Date(start.getTime()+lengths[event.id]*60*1000);
  const stamp=date=>date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
  const slash=String.fromCharCode(92);
  const prose=value=>value.replaceAll(slash,slash+slash).replaceAll(',',slash+',').replaceAll(';',slash+';');
- return ['BEGIN:VEVENT','UID:'+event.id+'@nightshift.demo','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'SUMMARY:'+prose(event.name)+' (demo)','LOCATION:'+prose(event.place),'DESCRIPTION:Fictional listing. No real entry or ticket sales.','END:VEVENT'];
+ return ['BEGIN:VEVENT','UID:'+event.id+'@nightshift.demo','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'DTEND:'+stamp(finish),'SUMMARY:'+prose(event.name)+' (demo)','LOCATION:'+prose(event.place),'DESCRIPTION:Fictional listing. No real entry or ticket sales.','END:VEVENT'];
 }
 function calendar(eventsToSave,name){
  const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Dyvona//NightShift demo//EN',...eventsToSave.flatMap(calendarEntry),'END:VCALENDAR',''].join(String.fromCharCode(13,10));
@@ -274,6 +292,8 @@ function download(ticket) {
 for(const dialog of [eventDialog,ticketDialog])dialog.addEventListener('click',e=>{
  const downloadButton=e.target.closest('[data-download]'), removeButton=e.target.closest('[data-remove]');
  const calendarButton=e.target.closest('[data-calendar]'), favorite=e.target.closest('[data-favorite]'), copyButton=e.target.closest('[data-copy]');
+ const alternative=e.target.closest('[data-alternative]');
+ if(alternative){openEvent(events.find(item=>item.id===alternative.dataset.alternative),originEventButton);return;}
  if(calendarButton){const event=events.find(item=>item.id===calendarButton.dataset.calendar);if(event)calendar([event],event.id+'.ics');}
  if(favorite){
   toggleFavorite(favorite.dataset.favorite);const saved=favorites.has(favorite.dataset.favorite);favorite.textContent=saved?'Saved':'Save';favorite.setAttribute('aria-pressed',String(saved));

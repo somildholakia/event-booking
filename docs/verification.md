@@ -46,3 +46,22 @@ Application payload is under 44 KB before compression and uses no third-party ru
 - Added city shortcuts ahead of the event list, six top-level interests, useful date-first listing cards, compact first-fold navigation, and a bright touch dock. Reviewed real 1440×900 and 390×844 Chromium captures; the first event is visible and tappable on the first phone screen.
 - Expanded the calendar from six to fourteen original fictional events across Mumbai, Bengaluru and Pune from January to March. Every new listing includes a written description, venue and neighbourhood, concrete session timing, access notes, and working example tickets. Talks and Outdoors are new browsing options; seven events carry a scenario-based step-free annotation.
 - Regression verified city shortcut selection, March result count, a new Talk detail and schedule/access notes, seven-event grouped calendar import file, keyboard agenda opening and close, 320px/390px touch booking and wallet-resume/discard, plus the full desktop suite. No ticket payments or personal data are collected.
+
+## Twelve follow-up refinement passes (baseline `edc82dd`)
+
+| Pass | Change or checkpoint | Verification |
+|---|---|---|
+| 1. Identity | Replaced dark illustration-led treatment with off-white, cobalt, restrained ticket accents and a functional lineup. | Confirmed actual light background, no old hero art request, and inspected final desktop and touch screenshots. |
+| 2. First useful action | Rendered the first three dates from the event source, including day, city, time and actionable event detail. | Confirmed ordering and new Letterpress fixture; opened Orbit Room directly from the lineup on desktop and 390px touch. |
+| 3. Programme depth | Added eight written fictional listings across three cities, with unique programme times, venue and access notes and tiers. | Found 14 listings overall and verified the Reading Room's 6:20 PM reading and moveable seating note. |
+| 4. Location discovery | Added city shortcuts before the main list, sharing structured filter state without including arbitrary search text. | Mumbai shortcut returned five events and set only the city parameter; clearing returned all events. |
+| 5. Interests and dates | Added Talks, Outdoors, March, date-first list cards and compact labels. | March produced three results and exposed the new editing-room screening; music shortcut found four results; desktop filter combinations still work. |
+| 6. Inclusive planning | Extended explicit step-free annotations and kept grouped export scoped to shown events. Added UTC end time alongside the start. | Filtered seven qualifying events into a seven-entry ICS, excluded Orbit Room, and checked the workshop's 10:30–12:30 UTC window. |
+| 7. Sold-out recovery | Added bookable alternatives ranked by city, interest and date. Switching stays in the same detail panel. | Opened Listening Room, chose an available alternative, confirmed new heading focus, and confirmed Escape restored the original listing's focus. |
+| 8. Cross-tab booking | Revalidated simulated inventory before confirmation. | Opened two Chromium tabs with an identical two-seat Balcony selection, confirmed in one, and verified the stale checkout was rejected in the other. |
+| 9. Wallet continuity | Revalidated resumable review, confirmation clearing and discard independently of the redesign. | On a 390px touch page, closed/reloaded, used the wallet to return back to the same 2-pass review, confirmed ₹0 and discarded a second pending draft. |
+| 10. Phone navigation | Preserved dedicated safe-area browse and wallet controls; improved first-glance arrangement and testing with reduced motion. | 320px and 390px had no horizontal overflow; dock had 44px targets and navigated with heading focus; reduced-motion scroll behavior was auto. |
+| 11. Runtime budget | Removed the decorative SVG resource and reused formatters while rendering the larger catalogue. | Loaded assets are self-hosted and the four public files measured under 64 KB before compression, with no page errors during core flows. |
+| 12. Release | Published to the existing project and checked the public revision against test input. | Verified anonymous entry point, active security policy, exact linked file bytes, and current desktop/mobile Chromium captures. |
+
+The inventory, facilitation, venue details, ticket prices and tickets are illustrative; no payment, user information, or third-party delivery occurs.

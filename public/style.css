@@ -69,3 +69,4 @@ body{padding-bottom:calc(4rem + env(safe-area-inset-bottom,0px))}html{scroll-pad
 }
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 @media(min-width:651px){.hero{padding:clamp(2.2rem,4vw,3.8rem) 0 clamp(1.8rem,3.2vw,2.75rem)}.events{padding-top:clamp(2.1rem,3.7vw,3rem)}}
+.alternatives{margin-top:.7rem;border:1px solid var(--line-blue);padding:.6rem .7rem;background:#f6f8ff}.alternatives h3{margin:0 0 .35rem}.alternatives button{width:100%;text-align:left;justify-content:space-between;margin:.2rem 0;color:var(--blue-deep)}.alternatives button small{display:block;color:var(--muted);font-weight:650;font-size:.77rem;margin-top:.06rem}

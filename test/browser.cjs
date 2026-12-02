@@ -19,13 +19,18 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
  const url=process.env.TEST_URL||`http://127.0.0.1:${server.address().port}/`;
  const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
  try {
-  const page=await context.newPage(), errors=[];page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(String(error)));
+  const page=await context.newPage(), errors=[], requests=[];
+  page.setDefaultTimeout(5000);page.on('pageerror',error=>errors.push(String(error)));page.on('request',request=>requests.push(request.url()));
   await page.goto(url,{waitUntil:'networkidle'});await page.getByRole('heading',{name:'Find your next night out.'}).waitFor();
   assert.equal(await page.locator('.event-card').count(),14);
   await page.getByRole('heading',{name:'Next on the list'}).waitFor();
   assert.equal(await page.locator('.agenda-row').count(),3);
   assert.match(await page.locator('.agenda-row').nth(1).textContent(),/The Late Letterpress Proof/);
   assert.equal(await page.locator('body').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(249, 250, 246)');
+  assert.equal(requests.every(request=>new URL(request).origin===new URL(url).origin),true);
+  assert.equal(requests.some(request=>request.includes('hero.svg')),false);
+  const payload=await Promise.all(['index.html','style.css','app.js','art/mark.svg'].map(file=>fs.stat(path.join(root,file))));
+  assert.ok(payload.reduce((bytes,item)=>bytes+item.size,0)<65536);
   if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,type:'jpeg',quality:84});
   await page.getByRole('button',{name:'Mumbai',exact:true}).click();
   assert.equal(await page.getByLabel('City',{exact:true}).inputValue(),'Mumbai');
@@ -45,7 +50,7 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   await page.getByRole('button',{name:'Reset event search'}).click();await page.getByText('14 events',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Music',exact:true}).click();assert.equal(await page.locator('.event-card').count(),4);
   await page.getByRole('button',{name:'Music',exact:true}).click();assert.equal(await page.locator('.event-card').count(),14);
-  await page.getByRole('button',{name:'Featured: Orbit Room'}).click();await page.getByRole('dialog').getByRole('heading',{name:'After Hours: Orbit Room'}).waitFor();await page.keyboard.press('Escape');
+  await page.getByRole('button',{name:/Featured: After Hours/}).click();await page.getByRole('dialog').getByRole('heading',{name:'After Hours: Orbit Room'}).waitFor();await page.keyboard.press('Escape');
   await page.getByRole('searchbox').fill('lower parel music');assert.equal(await page.locator('.event-card').count(),1);await page.getByRole('button',{name:'Clear filters'}).click();
   await page.getByLabel('Step-free options').check();assert.equal(await page.locator('.event-card').count(),7);
   assert.equal(await page.getByText('Step-free option',{exact:true}).count(),7);
@@ -73,10 +78,31 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   await linked.getByText(/5:30 PM group critique/).waitFor();
   const [ics]=await Promise.all([linked.waitForEvent('download'),linked.getByRole('button',{name:'Add to calendar'}).click()]);
   assert.equal(ics.suggestedFilename(),'type-floor.ics');const calendar=await fs.readFile(await ics.path(),'utf8');
-  assert.match(calendar,/DTSTART:20270206T103000Z/);assert.match(calendar,/Fictional listing/);
+  assert.match(calendar,/DTSTART:20270206T103000Z/);assert.match(calendar,/DTEND:20270206T123000Z/);assert.match(calendar,/Fictional listing/);
   await linked.close();
   const sold=page.getByRole('button',{name:/View details: Listening Room/});await sold.click();assert.match(await page.getByRole('dialog').textContent(),/Sold out in the demo/);
+    const suggested=page.getByRole('region',{name:'Available alternatives'}).getByRole('button').first();
+  const suggestionText=await suggested.locator('b').textContent();
+  await suggested.click();
+  await page.getByRole('dialog').getByRole('heading',{name:suggestionText,exact:true}).waitFor();
+  assert.equal(await page.locator('#event-name').evaluate(el=>el===document.activeElement),true);
   await page.keyboard.press('Escape');assert.equal(await sold.evaluate(el=>el===document.activeElement),true);
+  const stale=await context.newPage(),claimed=await context.newPage();
+  const route=new URL('?event=after-hours',url).href;
+  for(const candidate of [stale,claimed]){
+    await candidate.goto(route,{waitUntil:'networkidle'});
+    await candidate.getByRole('radio',{name:/Balcony pass/}).check();
+    await candidate.getByLabel('Quantity').selectOption('2');
+    await candidate.getByRole('button',{name:'Review demo booking'}).click();
+  }
+  await claimed.getByRole('button',{name:'Confirm demo booking'}).click();
+  await stale.getByRole('button',{name:'Confirm demo booking'}).click();
+  await stale.getByText('Availability changed. Edit your selection to continue.').waitFor();
+  await stale.close();
+  await claimed.getByRole('button',{name:'Close event'}).click();
+  await claimed.getByRole('button',{name:'My demo tickets'}).click();
+  await claimed.getByRole('button',{name:'Remove booking'}).click();
+  await claimed.close();
   const feature=page.getByRole('button',{name:/View details: After Hours/});await feature.click();
   await page.getByRole('radio',{name:/Balcony pass/}).check();
   assert.deepEqual(await page.getByLabel('Quantity').locator('option').allTextContents(),['1','2']);
@@ -114,10 +140,12 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   await mobile.getByRole('button',{name:/View details: Open Frame/}).click();await mobile.getByRole('button',{name:'Review demo booking'}).click();await mobile.getByRole('button',{name:'Confirm demo booking'}).click();
   await mobile.getByRole('heading',{name:'Your demo tickets are ready.'}).waitFor();
   const phone=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  await phone.emulateMedia({reducedMotion:'reduce'});
   await phone.goto(url,{waitUntil:'networkidle'});
+  assert.equal(await phone.locator('html').evaluate(el=>getComputedStyle(el).scrollBehavior),'auto');
   assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.equal(await phone.locator('.agenda-row').first().evaluate(el=>el.getBoundingClientRect().bottom<innerHeight-45),true);
-  await phone.getByRole('button',{name:'Featured: Orbit Room'}).tap();
+  await phone.getByRole('button',{name:/Featured: After Hours/}).tap();
   await phone.getByRole('dialog').getByRole('heading',{name:'After Hours: Orbit Room'}).waitFor();
   await phone.getByRole('button',{name:'Close event'}).tap();
   if(process.env.PHONE_SCREENSHOT_PATH)await phone.screenshot({path:process.env.PHONE_SCREENSHOT_PATH,type:'jpeg',quality:84});
@@ -151,6 +179,6 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   await damaged.addInitScript(()=>localStorage.setItem('nightshift:demo-tickets:v1',JSON.stringify([{event:'after-hours',tier:'__proto__',qty:1,ref:'NS-0123456789AB'}, {event:'missing',tier:0,qty:1,ref:'NS-AAAAAAAAAAAA'}])));
   await damaged.goto(url,{waitUntil:'networkidle'});
   assert.equal(await damaged.locator('#ticket-count').textContent(),'0');
-  console.log('PASS Night/Shift: combined filters, empty state, sort, persisted shortlist, share deep link, calendar export, sold-out path, tier limits, checkout edit, zero charge, ticket download, reload persistence, wallet summary, reference copy, undo cancellation, 320/390px touch, access filter, filtered calendar export, resume/discard and keyboard focus');
+  console.log('PASS Night/Shift: combined filters, empty state, sort, persisted shortlist, share deep link, calendar export, sold-out path, tier limits, checkout edit, zero charge, ticket download, reload persistence, wallet summary, reference copy, undo cancellation, 320/390px touch, access filter, filtered calendar export, resume/discard, cross-tab capacity, available alternatives, calendar end, reduced motion and keyboard focus');
  } finally {await browser.close();server.close();}
 })().catch(error=>{console.error(error);process.exit(1);});
