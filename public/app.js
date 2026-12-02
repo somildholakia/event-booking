@@ -207,15 +207,15 @@ grid.addEventListener('click',e=>{
  if(save){toggleFavorite(save.dataset.favorite);renderEvents();[...grid.querySelectorAll('[data-favorite]')].find(button=>button.dataset.favorite===save.dataset.favorite)?.focus({preventScroll:true});}
  if(e.target.closest('[data-reset]')){filters.reset();filters.elements.query.focus();}
 });
-function venueMarkup(){
- return `<details class="event-guide venue-preview"><summary>Explore a sample venue in 3D</summary>
- <p class="hint">Fictional layout, not a seat map or access guarantee. Use the buttons or arrow keys on the model.</p>
- <div class="venue-figure" tabindex="0" role="region" aria-label="Illustrative three-dimensional venue model"></div>
+function venueContents(inline=false){
+ return `${inline?'':'<p class="hint">Fictional layout, not a seat map or access guarantee. Use the buttons or arrow keys on the model.</p>'}
+ <div class="venue-figure" tabindex="0" role="region" aria-label="${inline?'Interactive homepage venue model':'Illustrative three-dimensional venue model'}"></div>
  <p class="venue-view" aria-live="polite"></p>
  <div class="venue-controls" aria-label="Rotate the model"><button type="button" class="secondary" data-venue-turn="left">Rotate left</button><button type="button" class="secondary" data-venue-turn="right">Rotate right</button><button type="button" class="secondary" data-venue-turn="top" aria-pressed="false">Top view</button></div>
  <div class="venue-controls" aria-label="Explore areas"><button type="button" class="secondary" data-venue-zone="entry" aria-pressed="true">Entry and route</button><button type="button" class="secondary" data-venue-zone="audience" aria-pressed="false">Audience</button><button type="button" class="secondary" data-venue-zone="stage" aria-pressed="false">Stage</button></div>
- <p class="venue-note" role="status">Entry, audience, and presentation zones are illustrative. See the access notes above.</p></details>`;
+ <p class="venue-note" role="status">Entry, audience, and presentation zones are illustrative. See the event access notes for details.</p>`;
 }
+function venueMarkup(){return `<details class="event-guide venue-preview"><summary>Explore a sample venue in 3D</summary>${venueContents()}</details>`;}
 function renderDetails(selection=null) {
  const event=activeEvent;
  const [schedule,access]=eventGuide[event.id];
@@ -369,6 +369,11 @@ window.addEventListener('storage',event=>{
  if(eventDialog.open&&originEventButton)originEventButton.dataset.stale='true';else renderEvents();
 });
 renderEvents();updateCount();
+const homeVenue=$('.venue-inline'),showcase=events.find(event=>event.id==='open-frame');
+if(homeVenue&&showcase&&typeof window.mountVenuePreview==='function'){
+ homeVenue.innerHTML=venueContents(true);
+ window.mountVenuePreview(homeVenue,showcase,stepFree.has(showcase.id));
+}
 const linkParams=new URL(location.href).searchParams;
 const linkedEvent=events.find(event=>event.id===linkParams.get('event'));
 if(linkedEvent)openEvent(linkedEvent,null,linkParams.get('view'));

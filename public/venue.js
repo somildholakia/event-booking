@@ -69,5 +69,6 @@ window.mountVenuePreview = function mountVenuePreview(host, event, accessible) {
   choose('.venue-figure').addEventListener('keydown',e=>{
     const command={ArrowLeft:'left',ArrowRight:'right',Home:'top'}[e.key];if(command){e.preventDefault();rotate(command);}
   });
-  host.addEventListener('toggle',()=>{if(host.open&&!svg.childNodes.length)redraw();});
+  if(host.dataset.venueInline==='true')redraw();
+  else host.addEventListener('toggle',()=>{if(host.open&&!svg.childNodes.length)redraw();});
 };

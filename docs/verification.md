@@ -73,3 +73,9 @@ The inventory, facilitation, venue details, ticket prices and tickets are illust
 - Chromium confirms rotation changes projected geometry, keyboard reverses it, top view removes visible height faces, step-free text and stage/audience notes stay truthful to the scenario, the 390px touch controls work under reduced motion, and booking still proceeds from the same panel. Home and venue feature captures are actual browser images. Final payload remains under 64 KiB pre-compression.
 
 The portfolio deep link is `/?event=open-frame&view=venue`: it opens Open Frame and expands and focuses its illustrative model. Closing removes both view parameters; ordinary event links still open the detail without expanding the model. Verified in Chromium desktop and 320px/390px touch contexts, including passing keyboard focus and top-view taps.
+
+## Product-led visual follow-up
+
+The homepage now starts with the actual, interactive Open Frame venue model. It is not a screenshot, dialog launcher, accordion, or autoplay effect. The same XYZ projection used in event details draws the default view immediately; every rotate, top, and area control updates it in place. The first viewport exposes it on 320px and 390px phones, with 44px controls, keyboard rotation, and a static labeled diagram if the renderer is unavailable. The separate event details and portfolio deep link remain available.
+
+The high-contrast ink/cobalt hierarchy, restrained blush panel, visible booking entry, accessible model labels, and concise January row were reviewed from actual desktop and touch renders. The complete interaction suite covers the inline renderer, static fallback, reduced motion, separate direct route, and booking regression. The revised payload remains under 72 KiB before compression, with no additional external resource or animation loop.
