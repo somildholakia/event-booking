@@ -5,11 +5,24 @@ const events = [
  {id:'open-frame',name:'Open Frame: Short Film Night',kind:'Film',city:'Pune',place:'Studio B · Koregaon Park',date:'2027-01-30',time:'7:00 PM',art:'coral',mark:'O/F',story:'Six independent shorts, followed by a small-room conversation about what stays outside the frame.',tiers:[{name:'Screening pass',price:399,capacity:8,detail:'Six shorts and filmmaker conversation'}]},
  {id:'type-floor',name:'Type on the Floor',kind:'Design',city:'Mumbai',place:'Room Five · Fort',date:'2027-02-06',time:'4:00 PM',art:'blue',mark:'T/F',story:'A hands-on poster workshop with oversized type, tracing paper, and one rule: every letter goes on the floor first.',tiers:[{name:'Workshop seat',price:1199,capacity:6,detail:'Materials included'}]},
  {id:'night-market',name:'Lantern Night Market',kind:'Food',city:'Pune',place:'Lantern Yard · Camp',date:'2027-02-12',time:'5:30 PM',art:'yellow',mark:'L/M',story:'Independent bakers and small-batch makers under one canopy. Stay for the lights, the courtyard, and the late chai.',tiers:[{name:'Market pass',price:199,capacity:20,detail:'One-time entry'},{name:'Tasting pass',price:749,capacity:4,detail:'Entry and three tasting tokens'}]},
- {id:'listening-bar',name:'Listening Room No. 4',kind:'Music',city:'Bengaluru',place:'B Side · Jayanagar',date:'2027-02-20',time:'7:30 PM',art:'rose',mark:'L/4',story:'An in-the-round album listening session on a small hi-fi system. This sample listing starts sold out so you can test the alternative discovery path.',tiers:[{name:'Listening seat',price:449,capacity:0,detail:'Seated hi-fi session'}]}
+ {id:'listening-bar',name:'Listening Room No. 4',kind:'Music',city:'Bengaluru',place:'B Side · Jayanagar',date:'2027-02-20',time:'7:30 PM',art:'rose',mark:'L/4',story:'An in-the-round album listening session on a small hi-fi system. This sample listing starts sold out so you can test the alternative discovery path.',tiers:[{name:'Listening seat',price:449,capacity:0,detail:'Seated hi-fi session'}]},
+ {id:'letterpress-proof',name:'The Late Letterpress Proof',kind:'Design',city:'Pune',place:'Spool Press · Shivajinagar',date:'2027-01-22',time:'6:00 PM',art:'yellow',mark:'LP',story:'Set one line of type, pull a proof by hand, and compare what changes when you move from screen to paper. Spare aprons and a cleanup break are part of this fictional workshop.',tiers:[{name:'Press bench',price:850,capacity:5,detail:'Type, paper and a printing turn'}]},
+ {id:'reading-room',name:'The Reading Room: Streets at Night',kind:'Talks',city:'Mumbai',place:'The Side Room · Matunga',date:'2027-01-24',time:'6:00 PM',art:'blue',mark:'RR',story:'Three short readings about Mumbai after dark followed by a moderated conversation. A printed one-page reading list makes it easy to keep exploring afterwards.',tiers:[{name:'Reading room seat',price:349,capacity:9,detail:'Readings and moderated conversation'}]},
+ {id:'breakfast-loop',name:'The Breakfast Loop',kind:'Outdoors',city:'Bengaluru',place:'Loop House · Cubbon Park route',date:'2027-02-07',time:'7:30 AM',art:'lime',mark:'BL',story:'A slow-paced, fictional group ride with two regrouping stops and breakfast at the finish. The ride assumes you bring a bicycle and helmet; it is not a closed-road race.',tiers:[{name:'Rider pass',price:499,capacity:10,detail:'Guided route and a breakfast token'}]},
+ {id:'needle-sunday',name:'Needle Sunday',kind:'Music',city:'Pune',place:'Bench Two Records · Deccan',date:'2027-02-14',time:'4:30 PM',art:'coral',mark:'NS',story:'A record-shop listening hour built around three B-sides. Come for the selected records, stay for a short conversation about how they travelled from studio to pressing plant.',tiers:[{name:'Listening spot',price:549,capacity:7,detail:'Shop listening session'}]},
+ {id:'regional-supper',name:'The Coastal Pantry Supper',kind:'Food',city:'Mumbai',place:'Counter Nine · Mahim',date:'2027-02-21',time:'7:00 PM',art:'yellow',mark:'CP',story:'A fictional supper that follows one coastal ingredient through three dishes. Each course comes with a short note on its preparation; no medical or dietary information is collected by this demo.',tiers:[{name:'Counter seat',price:1299,capacity:7,detail:'Three-course sample supper'}]},
+ {id:'scene-cut',name:'Before the Cut: An Editing Room',kind:'Film',city:'Bengaluru',place:'Room 28 Cinema · Ulsoor',date:'2027-03-05',time:'7:30 PM',art:'blue',mark:'BC',story:'Two cuts of the same short play back-to-back. The fictional editor talks through what moved, what disappeared, and why timing mattered more than dialogue.',tiers:[{name:'Screening seat',price:429,capacity:12,detail:'Screening with English captions and discussion'}]},
+ {id:'material-library',name:'Borrow a Material',kind:'Design',city:'Mumbai',place:'Sample Desk · Byculla',date:'2027-03-13',time:'11:30 AM',art:'lime',mark:'BM',story:'Handle a small library of paper, wood and surface samples, then build one finish board. The fictional studio provides the sample cards and mounting material.',tiers:[{name:'Sample table',price:749,capacity:8,detail:'One workspace and shared supplies'}]},
+ {id:'backyard-radio',name:'Backyard Radio Live',kind:'Music',city:'Pune',place:'Transistor Yard · Aundh',date:'2027-03-20',time:'6:30 PM',art:'rose',mark:'BR',story:'Three short live sessions in a courtyard, with room between sets to hear how each act made its sound. The sample programme ends before the late-night stretch.',tiers:[{name:'Courtyard entry',price:699,capacity:15,detail:'All three sets'}]}
 ];
+events.sort((a,b)=>a.date.localeCompare(b.date));
 const $ = (selector, root=document) => root.querySelector(selector);
 const money = amount => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(amount);
 const dateText = date => new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+const dayParts=date=>{
+ const item=new Date(date+'T12:00:00Z');
+ return {day:item.getUTCDate(),month:new Intl.DateTimeFormat('en',{month:'short',timeZone:'UTC'}).format(item)};
+};
 const filters = $('#filters'), grid = $('#events-grid'), eventDialog = $('#event-dialog'), eventBody = $('#event-body'), ticketDialog = $('#ticket-dialog');
 const key = 'nightshift:demo-tickets:v1', favoritesKey='nightshift:favorites:v1', draftKey='nightshift:checkout-draft:v1';
 const knownIds=new Set(events.map(event=>event.id));
@@ -19,9 +32,17 @@ const eventGuide={
  'open-frame':['7:00 PM first shorts block; 8:30 PM stage conversation','Seated screening; sample programme assumes English subtitles.'],
  'type-floor':['4:00 PM workshop introduction; 5:30 PM group critique','Workshop tables provided. No personal materials needed.'],
  'night-market':['5:30 PM gates; 7:30 PM live courtyard set','Open-air event; some pathways may be uneven in this fictional venue.'],
- 'listening-bar':['7:30 PM doors; 8:00 PM listening session','Seated format. Demo inventory starts sold out.']
+ 'listening-bar':['7:30 PM doors; 8:00 PM listening session','Seated format. Demo inventory starts sold out.'],
+ 'letterpress-proof':['6:00 PM setup; 6:40 PM first proofs; cleanup before 8:00 PM','Standing workbench with two seated stools; one step at the fictional entrance.'],
+ 'reading-room':['6:00 PM doors; 6:20 PM readings; 7:10 PM questions','The sample space includes step-free entrance and moveable chairs.'],
+ 'breakfast-loop':['7:30 AM check-in; 7:50 AM roll-out; 9:00 AM breakfast','Outdoor route has uneven surfaces; participants bring a bicycle and helmet.'],
+ 'needle-sunday':['4:30 PM doors; 5:00 PM first record; 5:45 PM listening notes','Mostly standing in the fictional record shop; a short step at the entrance.'],
+ 'regional-supper':['7:00 PM seating; 7:15 PM first course','Fictional level entrance and movable counter-height chairs.'],
+ 'scene-cut':['7:30 PM first cut; 8:10 PM discussion','Sample venue has flat entry and English captions; the film room is seated.'],
+ 'material-library':['11:30 AM sample introduction; 12:10 PM finish boards','Sample tables include one lower, wheelchair-height station in this fictional venue.'],
+ 'backyard-radio':['6:30 PM doors; 7:00 PM first set; 9:00 PM finish','Open-air fictional venue with unpaved courtyard sections.']
 };
-const stepFree=new Set(['long-table','open-frame','night-market']);
+const stepFree=new Set(['long-table','open-frame','night-market','reading-room','regional-supper','scene-cut','material-library']);
 const $available=$('#available-only'),$saved=$('#saved-only'),$sort=$('#sort-order'),$stepFree=$('#step-free');
 let visibleEvents=[];
 function storedDraft(){
@@ -68,6 +89,7 @@ const soldOut = event => event.tiers.every((_,index)=>available(event,index)===0
 function updateCount() { const count=String(tickets.reduce((sum,ticket)=>sum+ticket.qty,0));$('#ticket-count').textContent=count;$('#dock-ticket-count').textContent=count; }
 function renderEvents() {
  const {query,city,category,month} = Object.fromEntries(new FormData(filters));
+ document.querySelectorAll('[data-city]').forEach(button=>button.setAttribute('aria-pressed',String(city===button.dataset.city)));
  document.querySelectorAll('[data-category]').forEach(button=>button.setAttribute('aria-pressed',String(category===button.dataset.category)));
  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
  const selected = events.filter(event => (!$stepFree.checked||stepFree.has(event.id)) && (!$available.checked||!soldOut(event)) && (!$saved.checked||favorites.has(event.id)) && (!city||event.city===city) && (!category||event.kind===category) && (!month||event.date.slice(5,7)===month) && words.every(word=>[event.name,event.place,event.city,event.kind].join(' ').toLocaleLowerCase().includes(word)));
@@ -77,8 +99,8 @@ function renderEvents() {
  $('#export-visible').disabled=selected.length===0;
  $('#results-count').textContent = selected.length===1 ? '1 event' : selected.length+' events';
  grid.innerHTML = selected.length ? selected.map((event,index)=>{
-  const out=soldOut(event), prices=event.tiers.filter((_,i)=>available(event,i)>0).map(tier=>tier.price);
-  return `<article class="event-card"><div class="event-art art-${event.art} ${index%2?'alt':''}" aria-hidden="true"><strong>${event.mark}</strong></div><div class="event-content"><div class="card-top"><p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p>${favoriteButton(event)}</div><h3>${event.name}</h3><p class="event-meta"><time datetime="${event.date}">${dateText(event.date)}</time> · ${event.time}</p><p class="event-meta">${event.place}</p>${stepFree.has(event.id)?'<p class="access-tag">Step-free option</p>':''}<div class="event-actions"><strong class="${out?'sold':''}">${out?'Sold out':'From '+money(Math.min(...prices))}</strong><button type="button" data-event="${event.id}" aria-label="View details: ${event.name}">View details</button></div></div></article>`;
+  const {day,month}=dayParts(event.date),out=soldOut(event), prices=event.tiers.filter((_,i)=>available(event,i)>0).map(tier=>tier.price);
+  return `<article class="event-card"><div class="event-art art-${event.art} ${index%2?'alt':''}" aria-hidden="true"><div class="card-date"><strong>${day}</strong><span>${month.toUpperCase()}</span></div><span class="card-mark">${event.mark}</span></div><div class="event-content"><div class="card-top"><p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p>${favoriteButton(event)}</div><h3>${event.name}</h3><p class="event-meta"><time datetime="${event.date}">${dateText(event.date)}</time> · ${event.time}</p><p class="event-meta">${event.place}</p>${stepFree.has(event.id)?'<p class="access-tag">Step-free option</p>':''}<div class="event-actions"><strong class="${out?'sold':''}">${out?'Sold out':'From '+money(Math.min(...prices))}</strong><button type="button" data-event="${event.id}" aria-label="View details: ${event.name}">View details</button></div></div></article>`;
  }).join('') : '<div class="empty"><h3>No events match.</h3><p>Try a different neighbourhood, change the category, or clear the filters.</p><button class="secondary" data-reset type="button">Reset event search</button></div>';
 }
 function restoreFilters(){
@@ -108,7 +130,17 @@ document.querySelectorAll('[data-category]').forEach(button=>button.addEventList
  category.value=category.value===button.dataset.category?'':button.dataset.category;
  syncFilters();$('#calendar-title').focus();$('#events').scrollIntoView();
 }));
-$('#featured-open').addEventListener('click',e=>openEvent(events[0],e.currentTarget));
+document.querySelectorAll('[data-city]').forEach(button=>button.addEventListener('click',()=>{
+ const city=filters.elements.city;
+ city.value=city.value===button.dataset.city?'':button.dataset.city;syncFilters();
+ $('#calendar-title').focus({preventScroll:true});$('#events').scrollIntoView();
+}));
+const agenda=$('#agenda-list');
+agenda.innerHTML=events.slice(0,3).map((event,index)=>{
+ const {day,month}=dayParts(event.date);
+ return `<li><button type="button" class="agenda-row" data-agenda="${event.id}" ${index===0?'id="featured-open" aria-label="Featured: Orbit Room"':''}><span class="agenda-date"><b>${day}</b><small>${month.toUpperCase()}</small></span><span class="agenda-event"><strong>${event.name}</strong><small>${event.city} · ${event.time}</small></span><span class="agenda-kind" data-kind="${event.kind}">${event.kind}</span><span class="agenda-arrow" aria-hidden="true">→</span></button></li>`;
+}).join('');
+agenda.addEventListener('click',event=>{const button=event.target.closest('[data-agenda]');if(button)openEvent(events.find(item=>item.id===button.dataset.agenda),button);});
 let activeEvent = null, originEventButton = null, draft = null;
 function eventURL(id){const url=new URL(location.href);url.searchParams.set('event',id);url.hash='';return url;}
 function openEvent(event, origin) {
