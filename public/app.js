@@ -11,7 +11,7 @@ const $ = (selector, root=document) => root.querySelector(selector);
 const money = amount => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(amount);
 const dateText = date => new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
 const filters = $('#filters'), grid = $('#events-grid'), eventDialog = $('#event-dialog'), eventBody = $('#event-body'), ticketDialog = $('#ticket-dialog');
-const key = 'nightshift:demo-tickets:v1', favoritesKey='nightshift:favorites:v1';
+const key = 'nightshift:demo-tickets:v1', favoritesKey='nightshift:favorites:v1', draftKey='nightshift:checkout-draft:v1';
 const knownIds=new Set(events.map(event=>event.id));
 const eventGuide={
  'after-hours':['10:30 PM main-room headline set','Standing venue; stairs to balcony; 18+ concept.'],
@@ -21,7 +21,23 @@ const eventGuide={
  'night-market':['5:30 PM gates; 7:30 PM live courtyard set','Open-air event; some pathways may be uneven in this fictional venue.'],
  'listening-bar':['7:30 PM doors; 8:00 PM listening session','Seated format. Demo inventory starts sold out.']
 };
-const $available=$('#available-only'),$saved=$('#saved-only'),$sort=$('#sort-order');
+const stepFree=new Set(['long-table','open-frame','night-market']);
+const $available=$('#available-only'),$saved=$('#saved-only'),$sort=$('#sort-order'),$stepFree=$('#step-free');
+let visibleEvents=[];
+function storedDraft(){
+ try{
+  const record=JSON.parse(localStorage.getItem(draftKey)||'null'),event=events.find(event=>event.id===record?.event);
+  if(!event||!Number.isInteger(record.tier)||!event.tiers[record.tier]||!Number.isInteger(record.qty)||record.qty<1||record.qty>6)return null;
+  return {event:record.event,tier:record.tier,qty:record.qty};
+ }catch{return null;}
+}
+let remembered=storedDraft();
+function keepDraft(next,mode){
+ remembered=next;
+ try{
+  if(next)localStorage.setItem(draftKey,JSON.stringify(next));else localStorage.removeItem(draftKey);
+ }catch{if(mode==='save')$('#review-error').textContent='This browser did not save the draft. Keep this screen open to continue.';}
+}
 function readFavorites(){try{const value=JSON.parse(localStorage.getItem(favoritesKey)||'[]');return new Set(Array.isArray(value)?value.filter(id=>knownIds.has(id)):[]);}catch{return new Set();}}
 let favorites=readFavorites(), removed=null;
 function favoriteButton(event){const saved=favorites.has(event.id);return `<button type="button" class="favorite" data-favorite="${event.id}" aria-pressed="${saved}" aria-label="Save event: ${event.name}">${saved?'Saved':'Save'}</button>`;}
@@ -49,23 +65,25 @@ function saveTickets() { try { localStorage.setItem(key, JSON.stringify(tickets)
 function available(event,tierIndex) { return Math.max(0,event.tiers[tierIndex].capacity-tickets.reduce((sum,t)=>sum+(t.event===event.id&&t.tier===tierIndex?t.qty:0),0)); }
 const lowestPrice = event => Math.min(...event.tiers.filter((_,index)=>available(event,index)>0).map(tier=>tier.price));
 const soldOut = event => event.tiers.every((_,index)=>available(event,index)===0);
-function updateCount() { $('#ticket-count').textContent = String(tickets.reduce((sum, ticket)=>sum+ticket.qty,0)); }
+function updateCount() { const count=String(tickets.reduce((sum,ticket)=>sum+ticket.qty,0));$('#ticket-count').textContent=count;$('#dock-ticket-count').textContent=count; }
 function renderEvents() {
  const {query,city,category,month} = Object.fromEntries(new FormData(filters));
  document.querySelectorAll('[data-category]').forEach(button=>button.setAttribute('aria-pressed',String(category===button.dataset.category)));
  const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
- const selected = events.filter(event => (!$available.checked||!soldOut(event)) && (!$saved.checked||favorites.has(event.id)) && (!city||event.city===city) && (!category||event.kind===category) && (!month||event.date.slice(5,7)===month) && words.every(word=>[event.name,event.place,event.city,event.kind].join(' ').toLocaleLowerCase().includes(word)));
+ const selected = events.filter(event => (!$stepFree.checked||stepFree.has(event.id)) && (!$available.checked||!soldOut(event)) && (!$saved.checked||favorites.has(event.id)) && (!city||event.city===city) && (!category||event.kind===category) && (!month||event.date.slice(5,7)===month) && words.every(word=>[event.name,event.place,event.city,event.kind].join(' ').toLocaleLowerCase().includes(word)));
  if($sort.value==='price')selected.sort((a,b)=>lowestPrice(a)-lowestPrice(b)||a.date.localeCompare(b.date));
  if($sort.value==='name')selected.sort((a,b)=>a.name.localeCompare(b.name));
+ visibleEvents=selected;
+ $('#export-visible').disabled=selected.length===0;
  $('#results-count').textContent = selected.length===1 ? '1 event' : selected.length+' events';
  grid.innerHTML = selected.length ? selected.map((event,index)=>{
   const out=soldOut(event), prices=event.tiers.filter((_,i)=>available(event,i)>0).map(tier=>tier.price);
-  return `<article class="event-card"><div class="event-art art-${event.art} ${index%2?'alt':''}" aria-hidden="true"><strong>${event.mark}</strong></div><div class="event-content"><div class="card-top"><p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p>${favoriteButton(event)}</div><h3>${event.name}</h3><p class="event-meta"><time datetime="${event.date}">${dateText(event.date)}</time> · ${event.time}</p><p class="event-meta">${event.place}</p><div class="event-actions"><strong class="${out?'sold':''}">${out?'Sold out':'From '+money(Math.min(...prices))}</strong><button type="button" data-event="${event.id}" aria-label="View details: ${event.name}">View details</button></div></div></article>`;
+  return `<article class="event-card"><div class="event-art art-${event.art} ${index%2?'alt':''}" aria-hidden="true"><strong>${event.mark}</strong></div><div class="event-content"><div class="card-top"><p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p>${favoriteButton(event)}</div><h3>${event.name}</h3><p class="event-meta"><time datetime="${event.date}">${dateText(event.date)}</time> · ${event.time}</p><p class="event-meta">${event.place}</p>${stepFree.has(event.id)?'<p class="access-tag">Step-free option</p>':''}<div class="event-actions"><strong class="${out?'sold':''}">${out?'Sold out':'From '+money(Math.min(...prices))}</strong><button type="button" data-event="${event.id}" aria-label="View details: ${event.name}">View details</button></div></div></article>`;
  }).join('') : '<div class="empty"><h3>No events match.</h3><p>Try a different neighbourhood, change the category, or clear the filters.</p><button class="secondary" data-reset type="button">Reset event search</button></div>';
 }
 function restoreFilters(){
  const url=new URL(location.href);
- $available.checked=url.searchParams.get('available')==='1';$saved.checked=url.searchParams.get('saved')==='1';
+ $available.checked=url.searchParams.get('available')==='1';$saved.checked=url.searchParams.get('saved')==='1';$stepFree.checked=url.searchParams.get('stepfree')==='1';
  const sort=url.searchParams.get('sort');if(['name','price'].includes(sort))$sort.value=sort;
  for(const [key,control] of Object.entries({query:filters.elements.query,city:filters.elements.city,category:filters.elements.category,month:filters.elements.month})){
   const value=url.searchParams.get(key)||'';
@@ -75,7 +93,7 @@ function restoreFilters(){
 }
 function syncFilters(){
  const url=new URL(location.href), state=new FormData(filters);
- for(const [key,value] of [['available',$available.checked?'1':''],['saved',$saved.checked?'1':''],['sort',$sort.value==='date'?'':$sort.value]])value?url.searchParams.set(key,value):url.searchParams.delete(key);
+ for(const [key,value] of [['available',$available.checked?'1':''],['saved',$saved.checked?'1':''],['stepfree',$stepFree.checked?'1':''],['sort',$sort.value==='date'?'':$sort.value]])value?url.searchParams.set(key,value):url.searchParams.delete(key);
  for(const [key,value] of state){if(key==='query')continue;value.trim()?url.searchParams.set(key,value.trim()):url.searchParams.delete(key);}
  if(url.href!==location.href)history.replaceState(null,'',url);
  renderEvents();
@@ -83,8 +101,8 @@ function syncFilters(){
 restoreFilters();
 filters.addEventListener('input',syncFilters);
 filters.addEventListener('submit',e=>{e.preventDefault();syncFilters();});
-filters.addEventListener('reset',()=>setTimeout(()=>{$available.checked=false;$saved.checked=false;$sort.value='date';syncFilters();},0));
-for(const control of [$available,$saved,$sort])control.addEventListener('change',syncFilters);
+filters.addEventListener('reset',()=>setTimeout(()=>{$available.checked=false;$saved.checked=false;$stepFree.checked=false;$sort.value='date';syncFilters();},0));
+for(const control of [$available,$saved,$sort,$stepFree])control.addEventListener('change',syncFilters);
 document.querySelectorAll('[data-category]').forEach(button=>button.addEventListener('click',()=>{
  const category=filters.elements.category;
  category.value=category.value===button.dataset.category?'':button.dataset.category;
@@ -96,7 +114,7 @@ function eventURL(id){const url=new URL(location.href);url.searchParams.set('eve
 function openEvent(event, origin) {
  if(!event)return;
  history.replaceState(null,'',eventURL(event.id));
- activeEvent = event; originEventButton=origin; draft=null;
+ activeEvent=event;originEventButton=origin;draft=null;
  renderDetails();
  eventDialog.showModal();
 }
@@ -110,7 +128,7 @@ function refreshEventsOnClose() {
  const current = old && old.isConnected;
  if (current) old.focus({preventScroll:true});
  if (old && old.dataset.stale==='true') {
-  const didLaunchFromGrid=!!old.closest('#events-grid');
+  const didLaunchFromGrid=!!old.closest('#events-grid');delete old.dataset.stale;
   renderEvents();
   const replacement = [...grid.querySelectorAll('[data-event]')].find(button=>button.dataset.event===event?.id);
   if(didLaunchFromGrid)replacement?.focus({preventScroll:true});
@@ -135,7 +153,7 @@ function renderDetails(selection=null) {
   return `<label class="tier"><input name="tier" type="radio" value="${i}" ${i===initial?'checked':''} ${free?'':'disabled'}><span><strong>${tier.name}</strong><small>${tier.detail} · ${free?free+' left in this demo':'Unavailable'}</small></span><strong>${money(tier.price)}</strong></label>`;
  }).join('');
  const booking = initial<0 ? '<p class="error">Sold out in the demo. Close this listing to explore another event.</p>' : `<form id="booking" class="booking-form"><fieldset><legend>Choose a ticket tier</legend>${tiers}</fieldset><div class="booking-controls"><label>Quantity <select name="quantity"></select></label><strong aria-live="polite" id="booking-total"></strong></div><button type="submit" class="button primary">Review demo booking</button><p class="hint">Prices are examples. No fees or payments. Maximum 6 tickets per booking.</p><p id="booking-error" class="error" role="status"></p></form>`;
- eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p></details><div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}`;
+ eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p>${stepFree.has(event.id)?'<p class="access-tag">This fictional event includes a step-free option.</p>':''}</details><div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}`;
  if(initial<0)return;
  const form=$('#booking'), quantity=form.elements.quantity;
  const redraw=(wanted=1)=>{
@@ -152,12 +170,13 @@ function renderDetails(selection=null) {
   if(!validBooking(event,tier,qty)){$('#booking-error').textContent='Choose a tier and an available quantity.';return;}
   draft={event:event.id,tier,qty};
   renderReview();
+  keepDraft(draft,'save');
  });
 }
 function validBooking(event,tier,qty) { return Number.isInteger(tier)&&!!event.tiers[tier]&&Number.isInteger(qty)&&qty>=1&&qty<=Math.min(6,available(event,tier)); }
 function renderReview() {
  const event=activeEvent,tier=event.tiers[draft.tier];
- eventBody.innerHTML=`<p class="overline">SIMULATED CHECKOUT</p><h2 tabindex="-1" id="event-name">Review your booking</h2><dl class="confirm-list"><dt>Event</dt><dd>${event.name}</dd><dt>Session</dt><dd>${dateText(event.date)} · ${event.time} IST</dd><dt>Ticket tier</dt><dd>${tier.name}</dd><dt>Quantity</dt><dd>${draft.qty}</dd><dt>Example total</dt><dd>${money(tier.price*draft.qty)}</dd><dt>Amount charged</dt><dd>${money(0)}</dd></dl><p class="hint">No payment, email, or account is needed. The sample ticket is saved in this browser when storage is available.</p><div class="actions"><button type="button" id="confirm-booking" class="button primary">Confirm demo booking</button><button type="button" id="edit-booking" class="secondary">Edit selection</button></div><p id="review-error" class="error" role="status"></p>`;
+ eventBody.innerHTML=`<p class="overline">SIMULATED CHECKOUT</p><h2 tabindex="-1" id="event-name">Review your booking</h2><dl class="confirm-list"><dt>Event</dt><dd>${event.name}</dd><dt>Session</dt><dd>${dateText(event.date)} · ${event.time} IST</dd><dt>Ticket tier</dt><dd>${tier.name}</dd><dt>Quantity</dt><dd>${draft.qty}</dd><dt>Example total</dt><dd>${money(tier.price*draft.qty)}</dd><dt>Amount charged</dt><dd>${money(0)}</dd></dl><p class="hint">No payment, email, or account is needed. The sample ticket is saved in this browser when storage is available. Unconfirmed selections can be resumed from the ticket wallet.</p><div class="actions"><button type="button" id="confirm-booking" class="button primary">Confirm demo booking</button><button type="button" id="edit-booking" class="secondary">Edit selection</button></div><p id="review-error" class="error" role="status"></p>`;
  $('#event-name').focus();
  $('#edit-booking').addEventListener('click',()=>{renderDetails(draft);$('#event-name').focus();});
  $('#confirm-booking').addEventListener('click',()=>{
@@ -167,7 +186,7 @@ function renderReview() {
   let ref;
   do { ref='NS-'+Array.from(crypto.getRandomValues(new Uint8Array(6)),number=>number.toString(16).padStart(2,'0')).join('').toUpperCase(); } while(tickets.some(ticket=>ticket.ref===ref));
   const ticket={...draft,ref};
-  tickets.push(ticket); saveTickets(); updateCount();
+  tickets.push(ticket); saveTickets();keepDraft(null);updateCount();
   if(originEventButton)originEventButton.dataset.stale='true';else renderEvents();
   renderConfirmation(ticket);
  });
@@ -181,6 +200,9 @@ function ticketCard(ticket,canRemove) {
  return `<article class="ticket"><p class="overline">SAMPLE / NOT VALID FOR ENTRY</p><h3>${event.name}</h3><p>${dateText(event.date)} · ${event.time} IST · ${event.place}</p><p>${ticket.qty} × ${tier.name}</p><code>${ticket.ref}</code><div class="ticket-actions"><button type="button" class="secondary" data-download="${ticket.ref}">Download ticket</button><button type="button" class="text-button" data-copy="${ticket.ref}">Copy reference</button>${canRemove?`<button type="button" class="text-button" data-remove="${ticket.ref}">Remove booking</button>`:''}</div></article>`;
 }
 function renderTickets() {
+ const draftEvent=events.find(item=>item.id===remembered?.event);
+ $('#wallet-draft').innerHTML=draftEvent?`<article class="wallet-draft"><p class="overline">UNCONFIRMED / NO CHARGE</p><h3>Continue a demo booking</h3><p>${draftEvent.name} · ${remembered.qty} × ${draftEvent.tiers[remembered.tier].name}</p><div class="ticket-actions"><button type="button" class="button primary" data-resume>Resume booking</button><button type="button" class="text-button" data-discard>Discard draft</button></div></article>`:'';
+
  const passes=tickets.reduce((sum,ticket)=>sum+ticket.qty,0);
  $('#wallet-summary').textContent=passes?`${passes} ${passes===1?'pass':'passes'} in ${tickets.length} ${tickets.length===1?'booking':'bookings'} · ₹0 charged.`:'';
 
@@ -191,15 +213,19 @@ function fileDownload(data,type,name){
  const file=Object.assign(document.createElement('a'),{href:url,download:name});
  document.body.append(file);file.click();file.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-function calendar(event){
+function calendarEntry(event){
  const [,hour,min,period]=event.time.match(/(\d+):(\d+) (AM|PM)/);
  const start=new Date(event.date+'T00:00:00Z');start.setUTCMinutes((Number(hour)%12+(period==='PM'?12:0))*60+Number(min)-330);
  const stamp=date=>date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
  const slash=String.fromCharCode(92);
  const prose=value=>value.replaceAll(slash,slash+slash).replaceAll(',',slash+',').replaceAll(';',slash+';');
- const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Dyvona//NightShift demo//EN','BEGIN:VEVENT','UID:'+event.id+'@nightshift.demo','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'SUMMARY:'+prose(event.name)+' (demo)','LOCATION:'+prose(event.place),'DESCRIPTION:Fictional listing. No real entry or ticket sales.','END:VEVENT','END:VCALENDAR',''].join(String.fromCharCode(13,10));
- fileDownload(body,'text/calendar;charset=utf-8',event.id+'.ics');
+ return ['BEGIN:VEVENT','UID:'+event.id+'@nightshift.demo','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'SUMMARY:'+prose(event.name)+' (demo)','LOCATION:'+prose(event.place),'DESCRIPTION:Fictional listing. No real entry or ticket sales.','END:VEVENT'];
 }
+function calendar(eventsToSave,name){
+ const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Dyvona//NightShift demo//EN',...eventsToSave.flatMap(calendarEntry),'END:VCALENDAR',''].join(String.fromCharCode(13,10));
+ fileDownload(body,'text/calendar;charset=utf-8',name);
+}
+$('#export-visible').addEventListener('click',()=>{if(visibleEvents.length)calendar(visibleEvents,'nightshift-calendar.ics');});
 async function copyText(value,container,message){
  try{await navigator.clipboard.writeText(value);container.textContent=message;}
  catch{
@@ -216,7 +242,7 @@ function download(ticket) {
 for(const dialog of [eventDialog,ticketDialog])dialog.addEventListener('click',e=>{
  const downloadButton=e.target.closest('[data-download]'), removeButton=e.target.closest('[data-remove]');
  const calendarButton=e.target.closest('[data-calendar]'), favorite=e.target.closest('[data-favorite]'), copyButton=e.target.closest('[data-copy]');
- if(calendarButton){const event=events.find(item=>item.id===calendarButton.dataset.calendar);if(event)calendar(event);}
+ if(calendarButton){const event=events.find(item=>item.id===calendarButton.dataset.calendar);if(event)calendar([event],event.id+'.ics');}
  if(favorite){
   toggleFavorite(favorite.dataset.favorite);const saved=favorites.has(favorite.dataset.favorite);favorite.textContent=saved?'Saved':'Save';favorite.setAttribute('aria-pressed',String(saved));
   if(originEventButton)originEventButton.dataset.stale='true';else renderEvents();
@@ -228,6 +254,16 @@ for(const dialog of [eventDialog,ticketDialog])dialog.addEventListener('click',e
   copyText(copyButton.dataset.copy,notice,'Reference copied.');
  }
  if(downloadButton){const ticket=tickets.find(item=>item.ref===downloadButton.dataset.download);if(ticket)download(ticket);}
+ if(e.target.closest('[data-discard]')){
+  keepDraft(null);renderTickets();$('#wallet-notice').textContent='Unconfirmed booking discarded.';$('.close',ticketDialog).focus();
+ }
+ if(e.target.closest('[data-resume]')&&remembered){
+  const prior=remembered,event=events.find(event=>event.id===prior.event);
+  if(!event||!validBooking(event,prior.tier,prior.qty)){
+   keepDraft(null);renderTickets();$('#wallet-notice').textContent='That draft is no longer available. Browse another event.';$('.close',ticketDialog).focus();return;
+  }
+  const origin=walletOrigin;ticketDialog.close();openEvent(event,origin);draft=prior;renderReview();
+ }
  if(removeButton){
   removed=tickets.find(item=>item.ref===removeButton.dataset.remove);
   tickets=tickets.filter(item=>item!==removed);saveTickets();updateCount();renderTickets();renderEvents();
@@ -240,8 +276,16 @@ for(const dialog of [eventDialog,ticketDialog])dialog.addEventListener('click',e
   removed=null;$('.close',ticketDialog).focus();
  }
 });
-$('#tickets-open').addEventListener('click',()=>{removed=null;$('#wallet-notice').textContent='';renderTickets();ticketDialog.showModal();});
+let walletOrigin=null;
+function openWallet(event){walletOrigin=event.currentTarget;removed=null;$('#wallet-notice').textContent='';renderTickets();ticketDialog.showModal();}
+$('#tickets-open').addEventListener('click',openWallet);
+$('#dock-wallet').addEventListener('click',openWallet);
+$('#dock-browse').addEventListener('click',event=>{
+ event.preventDefault();if(location.hash!=='#events')history.pushState(null,'','#events');
+ $('#calendar-title').focus({preventScroll:true});$('#events').scrollIntoView();
+});
 window.addEventListener('storage',event=>{
+ if(event.key===draftKey){remembered=storedDraft();if(ticketDialog.open)renderTickets();return;}
  if(event.key===favoritesKey){favorites=readFavorites();if(eventDialog.open&&originEventButton)originEventButton.dataset.stale='true';else renderEvents();return;}
  if(event.key!==key&&event.key!==null)return;
  tickets=readTickets();updateCount();

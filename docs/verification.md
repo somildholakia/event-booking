@@ -31,3 +31,11 @@ The foundation includes keyword and city/month/category filtering, filter shortc
 | 10. Release | Deployment needed to match what was exercised → added repeatable pinned Chromium CI, security headers, and static release verification. | Local browser suite passed. Production deployment reported READY; release check verifies anonymous HTML and asset bytes against the source. |
 
 Application payload is under 44 KB before compression and uses no third-party runtime requests, tracking, external fonts, or payment software. There is no real checkout, shared inventory, identity, payment collection, or data delivery.
+
+## Phone-first follow-up
+
+- Added step-free discovery from explicit fictional venue annotations. Verified all three qualifying cards display the tag, the facet is retained in the structured filter URL, and unrelated events are excluded.
+- Added grouped iCalendar export for exactly the currently shown events, including saved or accessibility-filtered results. Verified the downloaded file contained three filtered events and omitted Orbit Room; individual export and UTC conversion still pass.
+- Added a browser-local, unconfirmed checkout draft. A visitor can close review or reload, open the wallet, and resume the same tier/quantity or discard it. Confirming removes the unconfirmed draft. All amounts charged are zero and there is no identity, payment data or server submission.
+- Added a safe-area-aware sticky browse/wallet dock, one-column bookable listings on phones, visible touch controls, sticky in-dialog close affordances, and focus placement and restoration. Tested actual Chromium touch actions at 320px and 390px through discovery, closing, wallet open, resume, confirmation and discard; no horizontal page overflow. Re-ran the entire desktop regression.
+- Captured actual Chromium renders at 1440×900 and 390×844. The production public entry point and linked assets are checked against tested source bytes.

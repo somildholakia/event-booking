@@ -9,3 +9,27 @@ dialog{padding:0;width:min(92%,640px);max-height:86vh;max-height:86dvh;border:1p
 @media(max-width:650px){.poster-sticker{font-size:.59rem;padding:.38rem}.poster-copy button{font-size:.65rem}.strip-inner button{padding-inline:.2rem}}
 .calendar-tools,.calendar-tools>div,.card-top,.event-utilities{display:flex;justify-content:space-between;align-items:center;gap:.55rem;flex-wrap:wrap}.calendar-tools{margin:.55rem 0}.calendar-tools>div{justify-content:flex-end;gap:.4rem .9rem}.check,.sort{font-size:.85rem;font-weight:800;display:inline-flex;align-items:center;gap:.4rem;min-height:44px}.check input{accent-color:#772c9d;width:1rem;height:1rem}.sort select{border:1px solid #a68da1;padding:.35rem;min-height:44px;background:white}.favorite{padding:.25rem .6rem;border:1px solid #a68da1;background:transparent;min-height:44px;font-size:.84rem;font-weight:800}.favorite[aria-pressed=true]{background:#f5dff1;border-color:#703455}.event-guide{border:1px solid var(--line);padding:.55rem .7rem;background:white}.event-guide summary{font-weight:800;cursor:pointer}.event-guide p{margin-top:.35rem;font-size:.92rem}.event-utilities{justify-content:flex-start;margin:.5rem 0}.copy-notice label,#share-feedback label{display:grid;gap:.3rem}.copy-notice input,#share-feedback input{width:100%;border:1px solid #a68da1;padding:.5rem;background:white}#wallet-notice{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}#wallet-summary{color:var(--muted);font-weight:800}
 @media(max-width:650px){.calendar-tools{align-items:start}.calendar-tools>div{justify-content:flex-start}.calendar-tools #results-count{margin:.6rem 0}.card-top{gap:.25rem}.event-content .favorite{min-height:44px;padding:.27rem .45rem}}
+.mobile-dock{display:none}.access-tag{align-self:start;width:max-content;max-width:100%;font-size:.77rem;font-weight:800;color:#4d2a59;background:#f0dfef;border:1px solid #d4b6d3;padding:.16rem .36rem;line-height:1.4}.wallet-draft{border:1px solid #bf8abd;background:#f3dff0;padding:.8rem;margin:.7rem 0}.wallet-draft h3{margin:.22rem 0}.wallet-draft>p:last-of-type{font-size:.91rem}.secondary:disabled{opacity:.57;cursor:default}.secondary:disabled:hover{background:transparent}
+@media(max-width:650px){
+ body{padding-bottom:calc(4rem + env(safe-area-inset-bottom,0px))}
+ .mobile-dock{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem;position:fixed;z-index:3;bottom:0;left:0;right:0;background:var(--ink);color:var(--cream);border-top:1px solid #6c5167;padding:.45rem max(5%,env(safe-area-inset-right)) calc(.45rem + env(safe-area-inset-bottom,0px)) max(5%,env(safe-area-inset-left));box-shadow:0 -3px 12px #1a142225}
+ .mobile-dock a,.mobile-dock button{display:flex;min-height:44px;align-items:center;justify-content:center;gap:.4rem;font-size:.85rem;font-weight:800;text-decoration:none}
+ .mobile-dock a{background:var(--orange);color:var(--ink)}
+ .mobile-dock button{background:transparent;color:var(--cream);border:1px solid #9f8194}
+ .mobile-dock :focus-visible{outline-color:var(--orange)}
+ .mobile-dock span{background:#e2a5d6;color:var(--ink);padding:0 .38rem;border-radius:1rem}
+ .events-grid{grid-template-columns:1fr}
+ .event-card{display:grid;grid-template-columns:minmax(60px,.53fr) minmax(0,1.47fr)}
+ .event-art{height:auto;min-height:100%}.event-art strong{font-size:clamp(1.55rem,5vw,2.35rem)}
+ .event-art::before{width:5rem}.event-art::after{width:8rem}
+ .event-actions{align-items:center;flex-wrap:wrap;flex-direction:row}
+ .card-top{display:flex;flex-wrap:wrap;align-items:center}
+ .calendar-tools>div{width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.22rem .55rem}
+ .calendar-tools>div .sort{grid-column:1/-1;display:flex;justify-content:space-between}.calendar-tools>div #export-visible{grid-column:1/-1}
+ .calendar-tools .check{font-size:.82rem}
+ .dialog-shell>form{float:right;position:sticky;top:0;z-index:1;background:var(--paper)}
+ .ticket-actions .button,.ticket-actions .secondary,.ticket-actions .text-button{min-height:44px}
+ .hero .button{min-height:48px}
+}
+@media(max-width:345px){.event-card{grid-template-columns:minmax(60px,.42fr) minmax(0,1.58fr)}.mobile-dock a,.mobile-dock button{font-size:.81rem}.event-actions button,.event-content .favorite{font-size:.78rem}}
+@media(max-width:650px){html{scroll-padding-bottom:calc(4.5rem + env(safe-area-inset-bottom,0px))}}
