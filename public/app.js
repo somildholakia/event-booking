@@ -1,0 +1,253 @@
+'use strict';
+const events = [
+ {id:'after-hours',name:'After Hours: Orbit Room',kind:'Music',city:'Mumbai',place:'Orbit Room · Lower Parel',date:'2027-01-16',time:'8:00 PM',art:'violet',mark:'A/H',story:'Three selectors take the room from warm dub to left-field house. The dancefloor stays intimate, and the last set runs after midnight.',tiers:[{name:'General entry',price:899,capacity:12,detail:'Main room access'},{name:'Early entry',price:599,capacity:5,detail:'Arrive before 9:00 PM'},{name:'Balcony pass',price:1499,capacity:2,detail:'Main room and balcony'}]},
+ {id:'long-table',name:'The Long Table',kind:'Food',city:'Bengaluru',place:'The Print Kitchen · Indiranagar',date:'2027-01-23',time:'6:30 PM',art:'lime',mark:'L/T',story:'A shared-table supper with a rotating seasonal menu and stories from the cooks who made it. This sample listing does not accept dietary or personal information.',tiers:[{name:'Supper seat',price:1599,capacity:6,detail:'One seat at the shared table'},{name:'Pair seats',price:2899,capacity:4,detail:'Two adjacent seats per ticket'}]},
+ {id:'open-frame',name:'Open Frame: Short Film Night',kind:'Film',city:'Pune',place:'Studio B · Koregaon Park',date:'2027-01-30',time:'7:00 PM',art:'coral',mark:'O/F',story:'Six independent shorts, followed by a small-room conversation about what stays outside the frame.',tiers:[{name:'Screening pass',price:399,capacity:8,detail:'Six shorts and filmmaker conversation'}]},
+ {id:'type-floor',name:'Type on the Floor',kind:'Design',city:'Mumbai',place:'Room Five · Fort',date:'2027-02-06',time:'4:00 PM',art:'blue',mark:'T/F',story:'A hands-on poster workshop with oversized type, tracing paper, and one rule: every letter goes on the floor first.',tiers:[{name:'Workshop seat',price:1199,capacity:6,detail:'Materials included'}]},
+ {id:'night-market',name:'Lantern Night Market',kind:'Food',city:'Pune',place:'Lantern Yard · Camp',date:'2027-02-12',time:'5:30 PM',art:'yellow',mark:'L/M',story:'Independent bakers and small-batch makers under one canopy. Stay for the lights, the courtyard, and the late chai.',tiers:[{name:'Market pass',price:199,capacity:20,detail:'One-time entry'},{name:'Tasting pass',price:749,capacity:4,detail:'Entry and three tasting tokens'}]},
+ {id:'listening-bar',name:'Listening Room No. 4',kind:'Music',city:'Bengaluru',place:'B Side · Jayanagar',date:'2027-02-20',time:'7:30 PM',art:'rose',mark:'L/4',story:'An in-the-round album listening session on a small hi-fi system. This sample listing starts sold out so you can test the alternative discovery path.',tiers:[{name:'Listening seat',price:449,capacity:0,detail:'Seated hi-fi session'}]}
+];
+const $ = (selector, root=document) => root.querySelector(selector);
+const money = amount => new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0}).format(amount);
+const dateText = date => new Intl.DateTimeFormat('en-IN',{day:'numeric',month:'short',weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+const filters = $('#filters'), grid = $('#events-grid'), eventDialog = $('#event-dialog'), eventBody = $('#event-body'), ticketDialog = $('#ticket-dialog');
+const key = 'nightshift:demo-tickets:v1', favoritesKey='nightshift:favorites:v1';
+const knownIds=new Set(events.map(event=>event.id));
+const eventGuide={
+ 'after-hours':['10:30 PM main-room headline set','Standing venue; stairs to balcony; 18+ concept.'],
+ 'long-table':['6:30 PM doors; 7:00 PM first course','Seated shared tables. Sample listing only; no dietary details collected.'],
+ 'open-frame':['7:00 PM first shorts block; 8:30 PM stage conversation','Seated screening; sample programme assumes English subtitles.'],
+ 'type-floor':['4:00 PM workshop introduction; 5:30 PM group critique','Workshop tables provided. No personal materials needed.'],
+ 'night-market':['5:30 PM gates; 7:30 PM live courtyard set','Open-air event; some pathways may be uneven in this fictional venue.'],
+ 'listening-bar':['7:30 PM doors; 8:00 PM listening session','Seated format. Demo inventory starts sold out.']
+};
+const $available=$('#available-only'),$saved=$('#saved-only'),$sort=$('#sort-order');
+function readFavorites(){try{const value=JSON.parse(localStorage.getItem(favoritesKey)||'[]');return new Set(Array.isArray(value)?value.filter(id=>knownIds.has(id)):[]);}catch{return new Set();}}
+let favorites=readFavorites(), removed=null;
+function favoriteButton(event){const saved=favorites.has(event.id);return `<button type="button" class="favorite" data-favorite="${event.id}" aria-pressed="${saved}" aria-label="Save event: ${event.name}">${saved?'Saved':'Save'}</button>`;}
+function toggleFavorite(id){
+ if(!knownIds.has(id))return;
+ if(favorites.has(id))favorites.delete(id);else favorites.add(id);
+ try{localStorage.setItem(favoritesKey,JSON.stringify([...favorites]));}catch{}
+}
+
+let tickets = [], storageAvailable = true;
+function readTickets() {
+ try {
+  const raw = JSON.parse(localStorage.getItem(key) || '[]');
+  if (!Array.isArray(raw)) return [];
+  const seen=new Set();
+  return raw.slice(0,80).filter(ticket => {
+   const tier = Number.isInteger(ticket?.tier) ? events.find(event=>event.id===ticket.event)?.tiers[ticket.tier] : null;
+   if (!tier || !Number.isInteger(ticket.qty) || ticket.qty < 1 || ticket.qty > Math.min(6,tier.capacity) || typeof ticket.ref !== 'string' || !/^NS-[0-9A-F]{12}$/.test(ticket.ref) || seen.has(ticket.ref)) return false;
+   seen.add(ticket.ref); return true;
+  });
+ } catch { storageAvailable = false; return []; }
+}
+tickets = readTickets();
+function saveTickets() { try { localStorage.setItem(key, JSON.stringify(tickets)); storageAvailable=true; } catch { storageAvailable=false; } }
+function available(event,tierIndex) { return Math.max(0,event.tiers[tierIndex].capacity-tickets.reduce((sum,t)=>sum+(t.event===event.id&&t.tier===tierIndex?t.qty:0),0)); }
+const lowestPrice = event => Math.min(...event.tiers.filter((_,index)=>available(event,index)>0).map(tier=>tier.price));
+const soldOut = event => event.tiers.every((_,index)=>available(event,index)===0);
+function updateCount() { $('#ticket-count').textContent = String(tickets.reduce((sum, ticket)=>sum+ticket.qty,0)); }
+function renderEvents() {
+ const {query,city,category,month} = Object.fromEntries(new FormData(filters));
+ document.querySelectorAll('[data-category]').forEach(button=>button.setAttribute('aria-pressed',String(category===button.dataset.category)));
+ const words = query.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+ const selected = events.filter(event => (!$available.checked||!soldOut(event)) && (!$saved.checked||favorites.has(event.id)) && (!city||event.city===city) && (!category||event.kind===category) && (!month||event.date.slice(5,7)===month) && words.every(word=>[event.name,event.place,event.city,event.kind].join(' ').toLocaleLowerCase().includes(word)));
+ if($sort.value==='price')selected.sort((a,b)=>lowestPrice(a)-lowestPrice(b)||a.date.localeCompare(b.date));
+ if($sort.value==='name')selected.sort((a,b)=>a.name.localeCompare(b.name));
+ $('#results-count').textContent = selected.length===1 ? '1 event' : selected.length+' events';
+ grid.innerHTML = selected.length ? selected.map((event,index)=>{
+  const out=soldOut(event), prices=event.tiers.filter((_,i)=>available(event,i)>0).map(tier=>tier.price);
+  return `<article class="event-card"><div class="event-art art-${event.art} ${index%2?'alt':''}" aria-hidden="true"><strong>${event.mark}</strong></div><div class="event-content"><div class="card-top"><p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p>${favoriteButton(event)}</div><h3>${event.name}</h3><p class="event-meta"><time datetime="${event.date}">${dateText(event.date)}</time> · ${event.time}</p><p class="event-meta">${event.place}</p><div class="event-actions"><strong class="${out?'sold':''}">${out?'Sold out':'From '+money(Math.min(...prices))}</strong><button type="button" data-event="${event.id}" aria-label="View details: ${event.name}">View details</button></div></div></article>`;
+ }).join('') : '<div class="empty"><h3>No events match.</h3><p>Try a different neighbourhood, change the category, or clear the filters.</p><button class="secondary" data-reset type="button">Reset event search</button></div>';
+}
+function restoreFilters(){
+ const url=new URL(location.href);
+ $available.checked=url.searchParams.get('available')==='1';$saved.checked=url.searchParams.get('saved')==='1';
+ const sort=url.searchParams.get('sort');if(['name','price'].includes(sort))$sort.value=sort;
+ for(const [key,control] of Object.entries({query:filters.elements.query,city:filters.elements.city,category:filters.elements.category,month:filters.elements.month})){
+  const value=url.searchParams.get(key)||'';
+  if(control instanceof HTMLSelectElement)control.value=[...control.options].some(option=>option.value===value)?value:'';
+  else control.value=value.slice(0,80);
+ }
+}
+function syncFilters(){
+ const url=new URL(location.href), state=new FormData(filters);
+ for(const [key,value] of [['available',$available.checked?'1':''],['saved',$saved.checked?'1':''],['sort',$sort.value==='date'?'':$sort.value]])value?url.searchParams.set(key,value):url.searchParams.delete(key);
+ for(const [key,value] of state){if(key==='query')continue;value.trim()?url.searchParams.set(key,value.trim()):url.searchParams.delete(key);}
+ if(url.href!==location.href)history.replaceState(null,'',url);
+ renderEvents();
+}
+restoreFilters();
+filters.addEventListener('input',syncFilters);
+filters.addEventListener('submit',e=>{e.preventDefault();syncFilters();});
+filters.addEventListener('reset',()=>setTimeout(()=>{$available.checked=false;$saved.checked=false;$sort.value='date';syncFilters();},0));
+for(const control of [$available,$saved,$sort])control.addEventListener('change',syncFilters);
+document.querySelectorAll('[data-category]').forEach(button=>button.addEventListener('click',()=>{
+ const category=filters.elements.category;
+ category.value=category.value===button.dataset.category?'':button.dataset.category;
+ syncFilters();$('#calendar-title').focus();$('#events').scrollIntoView();
+}));
+$('#featured-open').addEventListener('click',e=>openEvent(events[0],e.currentTarget));
+let activeEvent = null, originEventButton = null, draft = null;
+function eventURL(id){const url=new URL(location.href);url.searchParams.set('event',id);url.hash='';return url;}
+function openEvent(event, origin) {
+ if(!event)return;
+ history.replaceState(null,'',eventURL(event.id));
+ activeEvent = event; originEventButton=origin; draft=null;
+ renderDetails();
+ eventDialog.showModal();
+}
+function clearEventURL(){const url=new URL(location.href);url.searchParams.delete('event');history.replaceState(null,'',url);}
+function refreshEventsOnClose() {
+ const old=originEventButton;
+ const event=activeEvent;
+ clearEventURL();
+ if(!old)$('#calendar-title').focus({preventScroll:true});
+
+ const current = old && old.isConnected;
+ if (current) old.focus({preventScroll:true});
+ if (old && old.dataset.stale==='true') {
+  const didLaunchFromGrid=!!old.closest('#events-grid');
+  renderEvents();
+  const replacement = [...grid.querySelectorAll('[data-event]')].find(button=>button.dataset.event===event?.id);
+  if(didLaunchFromGrid)replacement?.focus({preventScroll:true});
+ }
+}
+eventDialog.addEventListener('close',refreshEventsOnClose);
+eventDialog.addEventListener('cancel',clearEventURL);
+eventDialog.querySelector('form').addEventListener('submit',clearEventURL);
+grid.addEventListener('click',e=>{
+ const button=e.target.closest('[data-event]');
+ if(button)openEvent(events.find(event=>event.id===button.dataset.event),button);
+ const save=e.target.closest('[data-favorite]');
+ if(save){toggleFavorite(save.dataset.favorite);renderEvents();[...grid.querySelectorAll('[data-favorite]')].find(button=>button.dataset.favorite===save.dataset.favorite)?.focus({preventScroll:true});}
+ if(e.target.closest('[data-reset]')){filters.reset();filters.elements.query.focus();}
+});
+function renderDetails(selection=null) {
+ const event=activeEvent;
+ const [schedule,access]=eventGuide[event.id];
+ const initial=selection && available(event,selection.tier)>0 ? selection.tier : event.tiers.findIndex((_,i)=>available(event,i)>0);
+ const tiers = event.tiers.map((tier,i)=>{
+  const free=available(event,i);
+  return `<label class="tier"><input name="tier" type="radio" value="${i}" ${i===initial?'checked':''} ${free?'':'disabled'}><span><strong>${tier.name}</strong><small>${tier.detail} · ${free?free+' left in this demo':'Unavailable'}</small></span><strong>${money(tier.price)}</strong></label>`;
+ }).join('');
+ const booking = initial<0 ? '<p class="error">Sold out in the demo. Close this listing to explore another event.</p>' : `<form id="booking" class="booking-form"><fieldset><legend>Choose a ticket tier</legend>${tiers}</fieldset><div class="booking-controls"><label>Quantity <select name="quantity"></select></label><strong aria-live="polite" id="booking-total"></strong></div><button type="submit" class="button primary">Review demo booking</button><p class="hint">Prices are examples. No fees or payments. Maximum 6 tickets per booking.</p><p id="booking-error" class="error" role="status"></p></form>`;
+ eventBody.innerHTML=`<p class="overline">${event.kind.toUpperCase()} / ${event.city.toUpperCase()}</p><h2 tabindex="-1" id="event-name">${event.name}</h2><p class="event-meta">${dateText(event.date)} 2027 · ${event.time} IST · ${event.place}</p><p class="event-description">${event.story}</p><details class="event-guide"><summary>Schedule and venue access</summary><p>${schedule}</p><p>${access}</p></details><div class="event-utilities">${favoriteButton(event)}<button class="text-button" type="button" data-share>Share event</button><button class="text-button" type="button" data-calendar="${event.id}">Add to calendar</button></div><div id="share-feedback" role="status"></div>${booking}`;
+ if(initial<0)return;
+ const form=$('#booking'), quantity=form.elements.quantity;
+ const redraw=(wanted=1)=>{
+  const index=Number(form.elements.tier.value), limit=Math.min(6,available(event,index));
+  const selected=Math.max(1,Math.min(limit,wanted||1));
+  quantity.replaceChildren(...Array.from({length:limit},(_,i)=>new Option(String(i+1),String(i+1),false,i+1===selected)));
+  $('#booking-total').textContent=money(event.tiers[index].price*selected)+' total';
+ };
+ redraw(selection?.qty);
+ form.addEventListener('change',()=>redraw(Number(quantity.value)));
+ form.addEventListener('submit',e=>{
+  e.preventDefault();
+  const tier=Number(form.elements.tier.value), qty=Number(quantity.value);
+  if(!validBooking(event,tier,qty)){$('#booking-error').textContent='Choose a tier and an available quantity.';return;}
+  draft={event:event.id,tier,qty};
+  renderReview();
+ });
+}
+function validBooking(event,tier,qty) { return Number.isInteger(tier)&&!!event.tiers[tier]&&Number.isInteger(qty)&&qty>=1&&qty<=Math.min(6,available(event,tier)); }
+function renderReview() {
+ const event=activeEvent,tier=event.tiers[draft.tier];
+ eventBody.innerHTML=`<p class="overline">SIMULATED CHECKOUT</p><h2 tabindex="-1" id="event-name">Review your booking</h2><dl class="confirm-list"><dt>Event</dt><dd>${event.name}</dd><dt>Session</dt><dd>${dateText(event.date)} · ${event.time} IST</dd><dt>Ticket tier</dt><dd>${tier.name}</dd><dt>Quantity</dt><dd>${draft.qty}</dd><dt>Example total</dt><dd>${money(tier.price*draft.qty)}</dd><dt>Amount charged</dt><dd>${money(0)}</dd></dl><p class="hint">No payment, email, or account is needed. The sample ticket is saved in this browser when storage is available.</p><div class="actions"><button type="button" id="confirm-booking" class="button primary">Confirm demo booking</button><button type="button" id="edit-booking" class="secondary">Edit selection</button></div><p id="review-error" class="error" role="status"></p>`;
+ $('#event-name').focus();
+ $('#edit-booking').addEventListener('click',()=>{renderDetails(draft);$('#event-name').focus();});
+ $('#confirm-booking').addEventListener('click',()=>{
+  if(storageAvailable)tickets=readTickets();
+  if (!validBooking(event,draft.tier,draft.qty)) { $('#review-error').textContent='Availability changed. Edit your selection to continue.'; return; }
+  if (tickets.length>=80) { $('#review-error').textContent='This browser has reached the demo booking limit. Remove a ticket before booking again.'; return; }
+  let ref;
+  do { ref='NS-'+Array.from(crypto.getRandomValues(new Uint8Array(6)),number=>number.toString(16).padStart(2,'0')).join('').toUpperCase(); } while(tickets.some(ticket=>ticket.ref===ref));
+  const ticket={...draft,ref};
+  tickets.push(ticket); saveTickets(); updateCount();
+  if(originEventButton)originEventButton.dataset.stale='true';else renderEvents();
+  renderConfirmation(ticket);
+ });
+}
+function renderConfirmation(ticket){
+ eventBody.innerHTML=`<p class="overline">SIMULATION COMPLETE</p><h2 tabindex="-1" id="event-name">Your demo tickets are ready.</h2>${ticketCard(ticket,false)}<p class="hint">${storageAvailable?'Saved in this browser. Nothing was sent or charged.':'Browser storage is unavailable. Download your ticket before reloading. Nothing was sent or charged.'}</p>`;
+ $('#event-name').focus();
+}
+function ticketCard(ticket,canRemove) {
+ const event=events.find(item=>item.id===ticket.event),tier=event.tiers[ticket.tier];
+ return `<article class="ticket"><p class="overline">SAMPLE / NOT VALID FOR ENTRY</p><h3>${event.name}</h3><p>${dateText(event.date)} · ${event.time} IST · ${event.place}</p><p>${ticket.qty} × ${tier.name}</p><code>${ticket.ref}</code><div class="ticket-actions"><button type="button" class="secondary" data-download="${ticket.ref}">Download ticket</button><button type="button" class="text-button" data-copy="${ticket.ref}">Copy reference</button>${canRemove?`<button type="button" class="text-button" data-remove="${ticket.ref}">Remove booking</button>`:''}</div></article>`;
+}
+function renderTickets() {
+ const passes=tickets.reduce((sum,ticket)=>sum+ticket.qty,0);
+ $('#wallet-summary').textContent=passes?`${passes} ${passes===1?'pass':'passes'} in ${tickets.length} ${tickets.length===1?'booking':'bookings'} · ₹0 charged.`:'';
+
+ $('#ticket-list').innerHTML=tickets.length ? tickets.slice().reverse().map(ticket=>ticketCard(ticket,true)).join('') : '<p>No demo tickets yet. Choose an event to try booking.</p>';
+}
+function fileDownload(data,type,name){
+ const url=URL.createObjectURL(new Blob([data],{type}));
+ const file=Object.assign(document.createElement('a'),{href:url,download:name});
+ document.body.append(file);file.click();file.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function calendar(event){
+ const [,hour,min,period]=event.time.match(/(\d+):(\d+) (AM|PM)/);
+ const start=new Date(event.date+'T00:00:00Z');start.setUTCMinutes((Number(hour)%12+(period==='PM'?12:0))*60+Number(min)-330);
+ const stamp=date=>date.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}/,'');
+ const slash=String.fromCharCode(92);
+ const prose=value=>value.replaceAll(slash,slash+slash).replaceAll(',',slash+',').replaceAll(';',slash+';');
+ const body=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Dyvona//NightShift demo//EN','BEGIN:VEVENT','UID:'+event.id+'@nightshift.demo','DTSTAMP:'+stamp(new Date()),'DTSTART:'+stamp(start),'SUMMARY:'+prose(event.name)+' (demo)','LOCATION:'+prose(event.place),'DESCRIPTION:Fictional listing. No real entry or ticket sales.','END:VEVENT','END:VCALENDAR',''].join(String.fromCharCode(13,10));
+ fileDownload(body,'text/calendar;charset=utf-8',event.id+'.ics');
+}
+async function copyText(value,container,message){
+ try{await navigator.clipboard.writeText(value);container.textContent=message;}
+ catch{
+  const label=Object.assign(document.createElement('label'),{textContent:'Copy this text: '});
+  const field=Object.assign(document.createElement('input'),{readOnly:true,value});
+  label.append(field);container.replaceChildren(label);field.focus();field.select();
+ }
+}
+function download(ticket) {
+ const event=events.find(item=>item.id===ticket.event),tier=event.tiers[ticket.tier];
+ const source=['NIGHT/SHIFT DEMO TICKET','SAMPLE / NOT VALID FOR ENTRY',ticket.ref,event.name,`${event.date} · ${event.time} IST`,event.place,`${ticket.qty} × ${tier.name}`,`Example total: ${money(tier.price*ticket.qty)}`,'No payment was made.',''].join('\n');
+ fileDownload(source,'text/plain;charset=utf-8',ticket.ref+'.txt');
+}
+for(const dialog of [eventDialog,ticketDialog])dialog.addEventListener('click',e=>{
+ const downloadButton=e.target.closest('[data-download]'), removeButton=e.target.closest('[data-remove]');
+ const calendarButton=e.target.closest('[data-calendar]'), favorite=e.target.closest('[data-favorite]'), copyButton=e.target.closest('[data-copy]');
+ if(calendarButton){const event=events.find(item=>item.id===calendarButton.dataset.calendar);if(event)calendar(event);}
+ if(favorite){
+  toggleFavorite(favorite.dataset.favorite);const saved=favorites.has(favorite.dataset.favorite);favorite.textContent=saved?'Saved':'Save';favorite.setAttribute('aria-pressed',String(saved));
+  if(originEventButton)originEventButton.dataset.stale='true';else renderEvents();
+ }
+ if(e.target.closest('[data-share]'))copyText(eventURL(activeEvent.id).href,$('#share-feedback'),'Event link copied.');
+ if(copyButton){
+  const article=copyButton.closest('article');let notice=$('.copy-notice',article);
+  if(!notice){notice=Object.assign(document.createElement('p'),{className:'copy-notice'});notice.setAttribute('role','status');article.append(notice);}
+  copyText(copyButton.dataset.copy,notice,'Reference copied.');
+ }
+ if(downloadButton){const ticket=tickets.find(item=>item.ref===downloadButton.dataset.download);if(ticket)download(ticket);}
+ if(removeButton){
+  removed=tickets.find(item=>item.ref===removeButton.dataset.remove);
+  tickets=tickets.filter(item=>item!==removed);saveTickets();updateCount();renderTickets();renderEvents();
+  $('#wallet-notice').innerHTML='<p>Demo booking removed.</p><button class="secondary" type="button" data-undo>Undo removal</button>'; $('[data-undo]').focus();
+ }
+ if(e.target.closest('[data-undo]')&&removed){
+  const event=events.find(item=>item.id===removed.event);
+  if(validBooking(event,removed.tier,removed.qty)){tickets.push(removed);saveTickets();updateCount();renderTickets();renderEvents();$('#wallet-notice').textContent='Demo booking restored.';}
+  else $('#wallet-notice').textContent='Cannot restore this booking because its demo inventory changed.';
+  removed=null;$('.close',ticketDialog).focus();
+ }
+});
+$('#tickets-open').addEventListener('click',()=>{removed=null;$('#wallet-notice').textContent='';renderTickets();ticketDialog.showModal();});
+window.addEventListener('storage',event=>{
+ if(event.key===favoritesKey){favorites=readFavorites();if(eventDialog.open&&originEventButton)originEventButton.dataset.stale='true';else renderEvents();return;}
+ if(event.key!==key&&event.key!==null)return;
+ tickets=readTickets();updateCount();
+ if(ticketDialog.open)renderTickets();
+ if(eventDialog.open&&originEventButton)originEventButton.dataset.stale='true';else renderEvents();
+});
+renderEvents();updateCount();
+const linkedEvent=events.find(event=>event.id===new URL(location.href).searchParams.get('event'));
+if(linkedEvent)openEvent(linkedEvent,null);
