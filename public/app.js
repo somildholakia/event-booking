@@ -159,15 +159,29 @@ agenda.innerHTML=events.slice(0,3).map((event,index)=>{
 }).join('');
 agenda.addEventListener('click',event=>{const button=event.target.closest('[data-agenda]');if(button)openEvent(events.find(item=>item.id===button.dataset.agenda),button);});
 let activeEvent = null, originEventButton = null, draft = null;
-function eventURL(id){const url=new URL(location.href);url.searchParams.set('event',id);url.hash='';return url;}
-function openEvent(event, origin) {
+function eventURL(id,view=''){
+ const url=new URL(location.href);url.searchParams.set('event',id);
+ if(view==='venue')url.searchParams.set('view','venue');else url.searchParams.delete('view');
+ url.hash='';return url;
+}
+function openEvent(event, origin, view='') {
  if(!event)return;
- history.replaceState(null,'',eventURL(event.id));
+ history.replaceState(null,'',eventURL(event.id,view));
  activeEvent=event;originEventButton=origin;draft=null;
  renderDetails();
  if(!eventDialog.open)eventDialog.showModal();else $('#event-name').focus();
+ if(view==='venue'){
+  const preview=$('.venue-preview',eventBody);
+  preview.open=true;
+  requestAnimationFrame(()=>{
+   if(!preview.isConnected||!eventDialog.open)return;
+   const target=preview.dataset.ready==='true'?$('.venue-figure',preview):$('summary',preview);
+   target?.focus({preventScroll:true});
+   preview.scrollIntoView({block:'nearest',behavior:'instant'});
+  });
+ }
 }
-function clearEventURL(){const url=new URL(location.href);url.searchParams.delete('event');history.replaceState(null,'',url);}
+function clearEventURL(){const url=new URL(location.href);url.searchParams.delete('event');url.searchParams.delete('view');history.replaceState(null,'',url);}
 function refreshEventsOnClose() {
  const old=originEventButton;
  const event=activeEvent;
@@ -355,5 +369,6 @@ window.addEventListener('storage',event=>{
  if(eventDialog.open&&originEventButton)originEventButton.dataset.stale='true';else renderEvents();
 });
 renderEvents();updateCount();
-const linkedEvent=events.find(event=>event.id===new URL(location.href).searchParams.get('event'));
-if(linkedEvent)openEvent(linkedEvent,null);
+const linkParams=new URL(location.href).searchParams;
+const linkedEvent=events.find(event=>event.id===linkParams.get('event'));
+if(linkedEvent)openEvent(linkedEvent,null,linkParams.get('view'));

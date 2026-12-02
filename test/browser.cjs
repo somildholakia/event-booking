@@ -32,6 +32,16 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   const payload=await Promise.all(['index.html','style.css','app.js','venue.js','art/mark.svg'].map(file=>fs.stat(path.join(root,file))));
   assert.ok(payload.reduce((bytes,item)=>bytes+item.size,0)<65536);
   if(process.env.SCREENSHOT_PATH)await page.screenshot({path:process.env.SCREENSHOT_PATH,type:'jpeg',quality:84});
+  const direct=new URL('?event=open-frame&view=venue',url).href;
+  const directPage=await context.newPage();
+  await directPage.goto(direct,{waitUntil:'networkidle'});
+  await directPage.getByRole('dialog').getByRole('heading',{name:'Open Frame: Short Film Night'}).waitFor();
+  const directVenue=directPage.getByRole('region',{name:'Illustrative three-dimensional venue model'});
+  await directVenue.locator('svg polygon').first().waitFor();
+  assert.equal(await directVenue.evaluate(el=>el===document.activeElement),true);
+  await directPage.getByRole('button',{name:'Close event'}).click();
+  assert.doesNotMatch(directPage.url(),/[?&](event|view)=/);
+  await directPage.close();
   const venuePage=await context.newPage();
   await venuePage.goto(new URL('?event=open-frame',url).href,{waitUntil:'networkidle'});
   const venue=venuePage.locator('.venue-preview');
@@ -217,6 +227,18 @@ const mime = {'.html':'text/html','.js':'application/javascript','.css':'text/cs
   assert.equal(await fallbackVenue.getByRole('button',{name:'Rotate left'}).isVisible(),false);
   await fallbackVenue.getByRole('button',{name:'Review demo booking'}).click();
   await fallbackVenue.getByRole('heading',{name:'Review your booking'}).waitFor();
+  for (const width of [320,390]) {
+    const viaLink=await browser.newPage({viewport:{width,height:844},isMobile:true,hasTouch:true});
+    await viaLink.goto(direct,{waitUntil:'networkidle'});
+    const model=viaLink.getByRole('region',{name:'Illustrative three-dimensional venue model'});
+    await model.locator('svg polygon').first().waitFor();
+    assert.equal(await model.evaluate(el=>el===document.activeElement),true);
+    await viaLink.getByRole('button',{name:'Top view'}).tap();
+    assert.match(await viaLink.locator('.venue-view').textContent(),/Top view/);
+    await viaLink.getByRole('button',{name:'Close event'}).tap();
+    assert.doesNotMatch(viaLink.url(),/[?&](event|view)=/);
+    await viaLink.close();
+  }
   const damaged=await browser.newPage();
   await damaged.addInitScript(()=>localStorage.setItem('nightshift:demo-tickets:v1',JSON.stringify([{event:'after-hours',tier:'__proto__',qty:1,ref:'NS-0123456789AB'}, {event:'missing',tier:0,qty:1,ref:'NS-AAAAAAAAAAAA'}])));
   await damaged.goto(url,{waitUntil:'networkidle'});
